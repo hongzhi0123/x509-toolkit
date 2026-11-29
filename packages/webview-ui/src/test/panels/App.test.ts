@@ -207,7 +207,13 @@ describe('App.svelte — ready state', () => {
     await waitFor(() => expect(getByTestId('viewer-keystore-nav')).toBeInTheDocument());
     expect(getByRole('button', { name: /server\.example\.com.*EE/i })).toBeInTheDocument();
 
-    await fireEvent.click(getByRole('button', { name: /client\.example\.com.*EE/i }));
+    const moreEntries = getByRole('combobox', { name: 'More keystore entries' });
+    expect(moreEntries).toHaveValue('');
+    expect(getByRole('option', { name: '2. client.example.com' })).toBeInTheDocument();
+    await fireEvent.change(moreEntries, { target: { value: '1' } });
+    expect(moreEntries).toHaveValue('');
+    const selectedEntryTab = getByRole('button', { name: /client\.example\.com.*EE/i });
+    expect(selectedEntryTab.classList.contains('tab-overflow-hidden')).toBe(false);
     expect(getByRole('heading', { name: 'client.example.com' })).toBeInTheDocument();
     expect(getByText('Keystore alias')).toBeInTheDocument();
     expect(getAllByText('trusted-client')).toHaveLength(1);

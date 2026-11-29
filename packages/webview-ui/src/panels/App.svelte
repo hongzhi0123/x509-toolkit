@@ -212,12 +212,24 @@
     return Math.max(1, visibleCount);
   }
 
+  function isTabVisible(index: number, activeIndex: number, visibleCount: number, total: number): boolean {
+    if (visibleCount >= total) return true;
+    const finalTabSlot = visibleCount - 1;
+    return activeIndex < finalTabSlot
+      ? index < visibleCount
+      : index < finalTabSlot || index === activeIndex;
+  }
+
   function selectKeystoreOverflow(event: Event): void {
-    selectKeystoreEntry(Number((event.currentTarget as HTMLSelectElement).value));
+    const select = event.currentTarget as HTMLSelectElement;
+    selectKeystoreEntry(Number(select.value));
+    select.value = '';
   }
 
   function selectChainOverflow(event: Event): void {
-    selectCert(Number((event.currentTarget as HTMLSelectElement).value));
+    const select = event.currentTarget as HTMLSelectElement;
+    selectCert(Number(select.value));
+    select.value = '';
   }
 
   if (typeof ResizeObserver !== 'undefined') {
@@ -411,7 +423,7 @@
           {#each keystoreEntries as entry, i}
             <button
               class="chain-tab"
-              class:tab-overflow-hidden={i >= keystoreVisibleCount}
+              class:tab-overflow-hidden={!isTabVisible(i, activeEntryIndex, keystoreVisibleCount, keystoreEntries.length)}
               class:active={i === activeEntryIndex}
               bind:this={keystoreTabElements[i]}
               on:click={() => selectKeystoreEntry(i)}
@@ -425,9 +437,10 @@
             </button>
           {/each}
           {#if keystoreVisibleCount < keystoreEntries.length}
-            <select class="chain-overflow-select" aria-label="More keystore entries" value={activeEntryIndex} on:change={selectKeystoreOverflow}>
+            <select class="chain-overflow-select" aria-label="More keystore entries" value="" on:change={selectKeystoreOverflow}>
+              <option value="" disabled>More...</option>
               {#each keystoreEntries as entry, i}
-                <option value={i}>{entry.certificates[0]?.subject.commonName ?? entry.certificates[0]?.subject.raw ?? entry.alias}</option>
+                <option value={i}>{i + 1}. {entry.certificates[0]?.subject.commonName ?? entry.certificates[0]?.subject.raw ?? entry.alias}</option>
               {/each}
             </select>
           {/if}
@@ -438,7 +451,7 @@
           {#each displayChain as cert, i}
             <button
               class="chain-tab"
-              class:tab-overflow-hidden={i >= chainVisibleCount}
+              class:tab-overflow-hidden={!isTabVisible(i, activeIndex, chainVisibleCount, displayChain.length)}
               class:active={i === activeIndex}
               bind:this={chainTabElements[i]}
               on:click={() => selectCert(i)}
@@ -456,9 +469,10 @@
             </button>
           {/each}
           {#if chainVisibleCount < displayChain.length}
-            <select class="chain-overflow-select" aria-label="More certificate chain entries" value={activeIndex} on:change={selectChainOverflow}>
+              <select class="chain-overflow-select" aria-label="More certificate chain entries" value="" on:change={selectChainOverflow}>
+                <option value="" disabled>More...</option>
               {#each displayChain as cert, i}
-                <option value={i}>{cert.subject.commonName ?? cert.subject.raw}</option>
+                <option value={i}>{i + 1}. {cert.subject.commonName ?? cert.subject.raw}</option>
               {/each}
             </select>
           {/if}
