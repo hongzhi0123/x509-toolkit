@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import type { CertificateData, CsrData, ExtToWebviewMsg, WebviewToExtMsg, PrivateKeyInfo, TlsConnectionInfo, JksEntry } from '../types';
   import CertificateView from '../lib/CertificateView.svelte';
   import CsrView from '../lib/CsrView.svelte';
@@ -19,6 +19,13 @@
   let activeIndex = 0;
   let keystoreEntries: JksEntry[] = [];
   let activeEntryIndex = 0;
+  let keystoreVisibleCount = 0;
+  let chainVisibleCount = 0;
+  let keystoreNavElement: HTMLElement | null = null;
+  let chainNavElement: HTMLElement | null = null;
+  let keystoreTabElements: HTMLButtonElement[] = [];
+  let chainTabElements: HTMLButtonElement[] = [];
+  let tabResizeObserver: ResizeObserver | null = null;
   let errorMessage = '';
 
   // Downloaded CA Issuer certificates (appended as extra tabs)
@@ -87,6 +94,7 @@
         tlsBannerExpanded = false;
         loadingStep = '';
         state = 'ready';
+        scheduleTabLayout();
         break;
       case 'keystore': {
         keystoreEntries = msg.entries;
@@ -101,6 +109,7 @@
         tlsBannerExpanded = false;
         loadingStep = '';
         state = 'ready';
+        scheduleTabLayout();
         break;
       }
       case 'error':
@@ -114,6 +123,7 @@
           downloadedCerts = [...downloadedCerts, { url: msg.url, cert: msg.cert }];
           // Switch to the newly added tab
           activeIndex = chain.length + downloadedCerts.length - 1;
+          scheduleTabLayout();
         }
         break;
       }
@@ -169,9 +179,51 @@
   window.addEventListener('message', handleWindowMessage);
   onDestroy(() => {
     window.removeEventListener('message', handleWindowMessage);
+    tabResizeObserver?.disconnect();
   });
 
   vscode.postMessage({ type: 'ready' });
+
+  function scheduleTabLayout(): void {
+    void tick().then(updateTabLayout);
+  }
+
+  function updateTabLayout(): void {
+    keystoreVisibleCount = calculateVisibleTabCount(keystoreNavElement, keystoreTabElements, keystoreEntries.length);
+    chainVisibleCount = calculateVisibleTabCount(chainNavElement, chainTabElements, displayChain.length);
+  }
+
+  function calculateVisibleTabCount(nav: HTMLElement | null, tabs: HTMLButtonElement[], total: number): number {
+    if (!nav || total === 0 || tabs.length < total) return total;
+
+    const availableWidth = nav.clientWidth - 32;
+    const allTabWidth = tabs.slice(0, total).reduce((sum, tab) => sum + tab.offsetWidth + 2, 0);
+    if (allTabWidth <= availableWidth) return total;
+
+    const widthForTabs = Math.max(0, availableWidth - 120);
+    let usedWidth = 0;
+    let visibleCount = 0;
+    for (const tab of tabs.slice(0, total)) {
+      const tabWidth = tab.offsetWidth + 2;
+      if (visibleCount > 0 && usedWidth + tabWidth > widthForTabs) break;
+      usedWidth += tabWidth;
+      visibleCount++;
+    }
+    return Math.max(1, visibleCount);
+  }
+
+  function selectKeystoreOverflow(event: Event): void {
+    selectKeystoreEntry(Number((event.currentTarget as HTMLSelectElement).value));
+  }
+
+  function selectChainOverflow(event: Event): void {
+    selectCert(Number((event.currentTarget as HTMLSelectElement).value));
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    tabResizeObserver = new ResizeObserver(updateTabLayout);
+    tabResizeObserver.observe(document.documentElement);
+  }
 
   function handleCopyRequest(event: CustomEvent<string>): void {
     vscode.postMessage({ type: 'copyToClipboard', value: event.detail });
@@ -355,29 +407,40 @@
         </div>
       {/if}
       {#if keystoreEntries.length > 0}
-        <nav class="chain-nav" aria-label="Keystore entries" data-testid="viewer-keystore-nav">
+        <nav class="chain-nav" bind:this={keystoreNavElement} aria-label="Keystore entries" data-testid="viewer-keystore-nav">
           {#each keystoreEntries as entry, i}
             <button
               class="chain-tab"
+              class:tab-overflow-hidden={i >= keystoreVisibleCount}
               class:active={i === activeEntryIndex}
+              bind:this={keystoreTabElements[i]}
               on:click={() => selectKeystoreEntry(i)}
               title={`${entry.alias} (${entry.kind})`}
             >
               <span class="chain-index">{i + 1}</span>
-              <span class="chain-cn">{entry.alias}</span>
-              <span class="badge" class:badge-ee={entry.kind === 'private-key'} class:badge-ca={entry.kind === 'trusted-certificate'}>
-                {entry.kind === 'private-key' ? 'Private key' : 'Trusted certificate'}
+              <span class="chain-cn">{entry.certificates[0]?.subject.commonName ?? entry.certificates[0]?.subject.raw ?? entry.alias}</span>
+              <span class="badge" class:badge-ca={entry.certificates[0]?.isCA} class:badge-ee={!entry.certificates[0]?.isCA}>
+                {entry.certificates[0]?.isCA ? 'CA' : 'EE'}
               </span>
             </button>
           {/each}
+          {#if keystoreVisibleCount < keystoreEntries.length}
+            <select class="chain-overflow-select" aria-label="More keystore entries" value={activeEntryIndex} on:change={selectKeystoreOverflow}>
+              {#each keystoreEntries as entry, i}
+                <option value={i}>{entry.certificates[0]?.subject.commonName ?? entry.certificates[0]?.subject.raw ?? entry.alias}</option>
+              {/each}
+            </select>
+          {/if}
         </nav>
       {/if}
       {#if displayChain.length > 1}
-        <nav class="chain-nav" aria-label="Certificate chain" data-testid="viewer-chain-nav">
+        <nav class="chain-nav" bind:this={chainNavElement} aria-label="Certificate chain" data-testid="viewer-chain-nav">
           {#each displayChain as cert, i}
             <button
               class="chain-tab"
+              class:tab-overflow-hidden={i >= chainVisibleCount}
               class:active={i === activeIndex}
+              bind:this={chainTabElements[i]}
               on:click={() => selectCert(i)}
               title={cert.subject.raw}
             >
@@ -392,6 +455,13 @@
               {/if}
             </button>
           {/each}
+          {#if chainVisibleCount < displayChain.length}
+            <select class="chain-overflow-select" aria-label="More certificate chain entries" value={activeIndex} on:change={selectChainOverflow}>
+              {#each displayChain as cert, i}
+                <option value={i}>{cert.subject.commonName ?? cert.subject.raw}</option>
+              {/each}
+            </select>
+          {/if}
         </nav>
       {/if}
     </div>
@@ -560,8 +630,11 @@
   }
 
   .chain-nav {
+    position: relative;
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    overflow: hidden;
     padding: 0.4rem 1rem 0;
     background: var(--vscode-sideBar-background, #181825);
     border-bottom: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.1));
@@ -583,6 +656,26 @@
     font-family: var(--vscode-font-family);
     transition: color 0.12s, border-color 0.12s, background 0.12s;
     max-width: 180px;
+  }
+
+  .tab-overflow-hidden {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .chain-overflow-select {
+    flex: 0 0 7.5rem;
+    align-self: center;
+    min-width: 0;
+    margin: 0 0.25rem 0.35rem;
+    padding: 0.3rem 0.35rem;
+    border: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.2));
+    border-radius: 3px;
+    background: var(--vscode-dropdown-background, var(--vscode-editor-background));
+    color: var(--vscode-dropdown-foreground, var(--vscode-editor-foreground));
+    font: inherit;
+    font-size: 0.75rem;
   }
 
   .chain-tab:hover {

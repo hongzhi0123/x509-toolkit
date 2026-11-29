@@ -205,13 +205,12 @@ describe('App.svelte — ready state', () => {
 
     sendMessage({ type: 'keystore', entries, activeEntryIndex: 0, activeCertIndex: 0 });
     await waitFor(() => expect(getByTestId('viewer-keystore-nav')).toBeInTheDocument());
-    expect(getByRole('button', { name: /server.*Private key/i })).toBeInTheDocument();
-    expect(getByText('Private key')).toBeInTheDocument();
+    expect(getByRole('button', { name: /server\.example\.com.*EE/i })).toBeInTheDocument();
 
-    await fireEvent.click(getByRole('button', { name: /trusted-client/i }));
+    await fireEvent.click(getByRole('button', { name: /client\.example\.com.*EE/i }));
     expect(getByRole('heading', { name: 'client.example.com' })).toBeInTheDocument();
     expect(getByText('Keystore alias')).toBeInTheDocument();
-    expect(getAllByText('trusted-client').length).toBeGreaterThanOrEqual(2);
+    expect(getAllByText('trusted-client')).toHaveLength(1);
   });
 
   it('toggles to OpenSSL-like details in the same panel and back to standard details', async () => {
