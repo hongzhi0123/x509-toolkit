@@ -19,6 +19,7 @@
   export let certIndex: number = 0;
   export let importedPrivateKey: PrivateKeyInfo | undefined = undefined;
   export let importKeyError: string | undefined = undefined;
+  export let keystoreAlias: string | undefined = undefined;
   export let showTextEditorButton = false;
 
   const dispatch = createEventDispatcher<{ copy: string; loadCaIssuer: string; export: { pem: string; suggestedName: string; format: 'pem' | 'der' }; convertOutput: { pem: string; suggestedName: string; output: 'pem-wrapped' | 'pem-single-line' | 'base64'; destination: 'copy' | 'save' }; exportPrivateKey: { keyPem: string; suggestedName: string }; createP12: { certPems: string[]; suggestedName: string; keyPem?: string }; importPrivateKey: { certIndex: number; spkiPem: string }; openConvertHub: void; openAsTextEditor: void }>();
@@ -161,6 +162,12 @@
       <div class="cert-icon">🔏</div>
       <div class="cert-title">
         <h1 class="cert-cn">{cert.subject.commonName ?? cert.subject.raw}</h1>
+          {#if keystoreAlias}
+            <div class="keystore-context" title={`Keystore alias: ${keystoreAlias}`}>
+              <span class="keystore-context-label">Keystore alias</span>
+              <span class="keystore-context-alias">{keystoreAlias}</span>
+            </div>
+          {/if}
         <div class="cert-badges">
           <span class="meta-badge version">v{cert.version}</span>
           {#if cert.sourceFormat}
@@ -624,6 +631,27 @@
     font-weight: 700;
     color: var(--vscode-editor-foreground);
     word-break: break-all;
+  }
+
+  .keystore-context {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin: -0.05rem 0 0.35rem;
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.72rem;
+  }
+
+  .keystore-context-label {
+    color: var(--vscode-descriptionForeground);
+  }
+
+  .keystore-context-alias {
+    max-width: min(28rem, 55vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .cert-badges { display: flex; flex-wrap: wrap; gap: 0.3rem; }

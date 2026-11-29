@@ -54,6 +54,30 @@ describe('parseJksKeystore', () => {
     expect(privateKeySpki.equals(certificateSpki)).toBe(true);
   });
 
+  it('parses a mixed keystore with private-key and trusted-certificate aliases', async () => {
+    const entries = await parseJksKeystore(readFixture('jks-multi-entry.jks'), password);
+
+    expect(new Set(entries.map(entry => entry.alias))).toEqual(new Set([
+      'server',
+      'trusted-server',
+      'trusted-server-copy',
+    ]));
+    expect(entries.find(entry => entry.alias === 'server')?.kind).toBe('private-key');
+    expect(entries
+      .filter(entry => entry.alias !== 'server')
+      .every(entry => entry.kind === 'trusted-certificate'))
+      .toBe(true);
+    expect(entries.find(entry => entry.alias === 'server')?.privateKey).toBeDefined();
+    expect(entries
+      .filter(entry => entry.alias !== 'server')
+      .every(entry => entry.privateKey === undefined))
+      .toBe(true);
+    expect(entries.find(entry => entry.alias === 'trusted-server')?.certificates[0].subject.commonName)
+      .toBe('JKS Multi Server');
+    expect(entries.find(entry => entry.alias === 'trusted-server-copy')?.certificates[0].subject.commonName)
+      .toBe('JKS Trusted Client');
+  });
+
   it('rejects an incorrect password without exposing key material', async () => {
     await expect(
       parseJksKeystore(readFixture('jks-private.jks'), 'wrong-password'),

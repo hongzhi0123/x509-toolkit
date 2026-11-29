@@ -4,6 +4,7 @@ import {
   getOrCreatePanel,
   sendLoading,
   sendCertificates,
+  sendKeystore,
   sendCsr,
   sendError,
   requestPassphraseFromWebview,
@@ -129,8 +130,7 @@ export async function sendParsedFile(
       }
       try {
         const entries = await parseJksKeystore(raw, password);
-        const certificates = entries.flatMap(entry => entry.certificates);
-        sendCertificates(panel, certificates, 0);
+        sendKeystore(panel, entries, 0, 0);
       } catch (jksError: unknown) {
         const jksMessage = (jksError as Error).message ?? String(jksError);
         if (!/failed to parse jks keystore:\s*invalid keystore format/i.test(jksMessage)) {

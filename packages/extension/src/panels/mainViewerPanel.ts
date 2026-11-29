@@ -5,7 +5,7 @@ import * as http from 'http';
 import * as crypto from 'crypto';
 import { X509Certificate } from '@peculiar/x509';
 import { canonicalizePemBlocks, parseCertificate, parsePEMChain, createP12Buffer, loadAndValidatePrivateKey, signCsr, formatIssuerChainFailure, validateIssuerChain, isEncryptedKey, toOneLinePem, toRawBase64 } from '@x509-toolkit/core';
-import type { CertificateData, CsrData, ExtToWebviewMsg, WebviewToExtMsg, InputDialogFieldDef, TlsConnectionInfo } from '@x509-toolkit/core';
+import type { CertificateData, CsrData, ExtToWebviewMsg, WebviewToExtMsg, InputDialogFieldDef, TlsConnectionInfo, JksEntry } from '@x509-toolkit/core';
 import { requestInputDialog, requestPassphrase, resolveInputDialogRequest, resolvePassphraseRequest } from '../utils/requestBridgeUtils';
 import { routeViewerMessage } from '../utils/messageRouterUtils';
 import { exportCertificate, exportPrivateKey, savePrivateKeyFromMemory, saveCsrFromMemory, saveCsrAndPrivateKey, type ViewerFileActionHost } from '../utils/fileActionsUtils';
@@ -242,6 +242,19 @@ export function sendCertificates(
     ? { type: 'certificate', chain, activeIndex, tlsSource }
     : { type: 'certificate', chain, activeIndex };
   viewerQueue.post(panel, msg);
+}
+
+export function sendKeystore(
+  panel: vscode.WebviewPanel,
+  entries: JksEntry[],
+  activeEntryIndex = 0,
+  activeCertIndex = 0,
+): void {
+  pendingViewerCsrPem = undefined;
+  pendingViewerCsrKeyPem = undefined;
+  pendingViewerCsrSaved = false;
+  pendingViewerCsrKeySaved = false;
+  viewerQueue.post(panel, { type: 'keystore', entries, activeEntryIndex, activeCertIndex });
 }
 
 export function sendCsr(panel: vscode.WebviewPanel, data: CsrData, keyPem?: string): void {

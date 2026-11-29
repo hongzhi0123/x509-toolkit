@@ -282,11 +282,16 @@ suite('openFile and openFromExplorer commands', () => {
     await panel.fireMessage({ type: 'passphraseResponse', requestId: request!.requestId, passphrase: 'changeit' });
     await openPromise;
 
-    const msg = findPostedMessage<ExtToWebviewMsg & { type: 'certificate'; chain: Array<{ sourceFormat?: string; subject: { commonName?: string }; privateKey?: unknown }> }>(panel, 'certificate');
+    const msg = findPostedMessage<ExtToWebviewMsg & {
+      type: 'keystore';
+      entries: Array<{ alias: string; kind: string; certificates: Array<{ sourceFormat?: string; subject: { commonName?: string }; privateKey?: unknown }> }>;
+    }>(panel, 'keystore');
     assert.ok(msg);
-    assert.strictEqual(msg?.chain[0].sourceFormat, 'jks');
-    assert.strictEqual(msg?.chain[0].subject.commonName, 'JKS Server');
-    assert.ok(msg?.chain[0].privateKey);
+    assert.strictEqual(msg?.entries[0].alias, 'server');
+    assert.strictEqual(msg?.entries[0].kind, 'private-key');
+    assert.strictEqual(msg?.entries[0].certificates[0].sourceFormat, 'jks');
+    assert.strictEqual(msg?.entries[0].certificates[0].subject.commonName, 'JKS Server');
+    assert.ok(msg?.entries[0].certificates[0].privateKey);
   });
 
   test('openFromExplorer reports JKS password cancellation', async () => {

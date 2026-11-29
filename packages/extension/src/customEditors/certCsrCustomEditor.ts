@@ -386,7 +386,10 @@ async function sendDocumentToWebview(
     let certs;
     try {
       const entries = await parseJksKeystore(raw, password);
-      certs = entries.flatMap((entry) => entry.certificates);
+      const message: ExtToWebviewMsg = { type: 'keystore', entries, activeEntryIndex: 0, activeCertIndex: 0 };
+      cache && (cache.message = message);
+      queue.post(panel, message);
+      return;
     } catch (jksError: unknown) {
       const jksMessage = (jksError as Error).message ?? String(jksError);
       if (!/failed to parse jks keystore:\s*invalid keystore format/i.test(jksMessage)) {

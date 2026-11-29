@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import type { CertificateData, CsrData, ExtToWebviewMsg, WebviewToExtMsg, PrivateKeyInfo, TlsConnectionInfo } from '../types';
+  import type { CertificateData, CsrData, ExtToWebviewMsg, WebviewToExtMsg, PrivateKeyInfo, TlsConnectionInfo, JksEntry } from '../types';
   import CertificateView from '../lib/CertificateView.svelte';
   import CsrView from '../lib/CsrView.svelte';
   import PassphraseDialog from '../lib/PassphraseDialog.svelte';
@@ -17,6 +17,8 @@
   let csrData: CsrData | null = null;
   let chain: CertificateData[] = [];
   let activeIndex = 0;
+  let keystoreEntries: JksEntry[] = [];
+  let activeEntryIndex = 0;
   let errorMessage = '';
 
   // Downloaded CA Issuer certificates (appended as extra tabs)
@@ -42,6 +44,7 @@
 
   $: displayChain = [...chain, ...downloadedCerts.map(d => d.cert)];
   $: activeCert = displayChain[activeIndex] ?? null;
+  $: activeKeystoreEntry = keystoreEntries[activeEntryIndex] ?? null;
 
   // Show the "no chain" banner when the topmost cert in the display chain is not self-signed
   $: topCert = displayChain.length > 0 ? displayChain[displayChain.length - 1] : null;
@@ -60,6 +63,8 @@
       case 'loading':
         state = 'loading';
         chain = [];
+        keystoreEntries = [];
+        activeEntryIndex = 0;
         downloadedCerts = [];
         loadingUrls = new Set();
         errorMessage = '';
@@ -71,6 +76,8 @@
         break;
       case 'certificate':
         chain = msg.chain;
+        keystoreEntries = [];
+        activeEntryIndex = 0;
         activeIndex = msg.activeIndex;
         downloadedCerts = [];
         loadingUrls = new Set();
@@ -81,6 +88,21 @@
         loadingStep = '';
         state = 'ready';
         break;
+      case 'keystore': {
+        keystoreEntries = msg.entries;
+        activeEntryIndex = msg.activeEntryIndex;
+        chain = msg.entries[msg.activeEntryIndex]?.certificates ?? [];
+        activeIndex = msg.activeCertIndex;
+        downloadedCerts = [];
+        loadingUrls = new Set();
+        importedKeys = new Map();
+        importKeyErrors = new Map();
+        tlsConnectionInfo = null;
+        tlsBannerExpanded = false;
+        loadingStep = '';
+        state = 'ready';
+        break;
+      }
       case 'error':
         errorMessage = msg.message;
         state = 'error';
@@ -252,6 +274,18 @@
       vscode.postMessage({ type: 'selectCert', index });
     }
   }
+
+  function selectKeystoreEntry(index: number): void {
+    const entry = keystoreEntries[index];
+    if (!entry) return;
+    activeEntryIndex = index;
+    chain = entry.certificates;
+    activeIndex = 0;
+    downloadedCerts = [];
+    loadingUrls = new Set();
+    importedKeys = new Map();
+    importKeyErrors = new Map();
+  }
 </script>
 
 <main data-testid="viewer-root">
@@ -320,6 +354,24 @@
           {/if}
         </div>
       {/if}
+      {#if keystoreEntries.length > 0}
+        <nav class="chain-nav" aria-label="Keystore entries" data-testid="viewer-keystore-nav">
+          {#each keystoreEntries as entry, i}
+            <button
+              class="chain-tab"
+              class:active={i === activeEntryIndex}
+              on:click={() => selectKeystoreEntry(i)}
+              title={`${entry.alias} (${entry.kind})`}
+            >
+              <span class="chain-index">{i + 1}</span>
+              <span class="chain-cn">{entry.alias}</span>
+              <span class="badge" class:badge-ee={entry.kind === 'private-key'} class:badge-ca={entry.kind === 'trusted-certificate'}>
+                {entry.kind === 'private-key' ? 'Private key' : 'Trusted certificate'}
+              </span>
+            </button>
+          {/each}
+        </nav>
+      {/if}
       {#if displayChain.length > 1}
         <nav class="chain-nav" aria-label="Certificate chain" data-testid="viewer-chain-nav">
           {#each displayChain as cert, i}
@@ -381,6 +433,7 @@
         certIndex={activeIndex}
         importedPrivateKey={importedKeys.get(activeIndex)}
         importKeyError={importKeyErrors.get(activeIndex)}
+        keystoreAlias={activeKeystoreEntry?.alias}
         {showTextEditorButton}
         {loadingUrls}
         topOffset={stickyHeaderHeight}

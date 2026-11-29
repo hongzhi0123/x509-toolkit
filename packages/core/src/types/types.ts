@@ -310,6 +310,7 @@ export type ExtToWebviewMsg =
   | { type: 'loading'; status?: string }
   | { type: 'tlsProgress'; step: string }
   | { type: 'certificate'; chain: CertificateData[]; activeIndex: number; tlsSource?: TlsConnectionInfo }
+  | { type: 'keystore'; entries: JksEntry[]; activeEntryIndex: number; activeCertIndex: number }
   | { type: 'csr'; data: CsrData }
   | { type: 'error'; message: string }
   | { type: 'caIssuerCert'; cert: CertificateData; url: string }

@@ -1,7 +1,7 @@
 import { render, cleanup, waitFor, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import App from '../../panels/App.svelte';
-import type { CertificateData, CsrData } from '../../types';
+import type { CertificateData, CsrData, JksEntry } from '../../types';
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Fixtures
@@ -186,6 +186,32 @@ describe('App.svelte — ready state', () => {
       activeIndex: 0,
     });
     await waitFor(() => expect(getByTestId('viewer-chain-nav')).toBeInTheDocument());
+  });
+
+  it('renders JKS aliases and switches the active entry', async () => {
+    const { getByRole, getByText, getAllByText, getByTestId } = await renderMounted();
+    const entries: JksEntry[] = [
+      {
+        alias: 'server',
+        kind: 'private-key',
+        certificates: [sampleCert({ subject: { raw: 'CN=server.example.com', commonName: 'server.example.com' }, sourceFormat: 'jks' })],
+      },
+      {
+        alias: 'trusted-client',
+        kind: 'trusted-certificate',
+        certificates: [sampleCert({ subject: { raw: 'CN=client.example.com', commonName: 'client.example.com' }, sourceFormat: 'jks' })],
+      },
+    ];
+
+    sendMessage({ type: 'keystore', entries, activeEntryIndex: 0, activeCertIndex: 0 });
+    await waitFor(() => expect(getByTestId('viewer-keystore-nav')).toBeInTheDocument());
+    expect(getByRole('button', { name: /server.*Private key/i })).toBeInTheDocument();
+    expect(getByText('Private key')).toBeInTheDocument();
+
+    await fireEvent.click(getByRole('button', { name: /trusted-client/i }));
+    expect(getByRole('heading', { name: 'client.example.com' })).toBeInTheDocument();
+    expect(getByText('Keystore alias')).toBeInTheDocument();
+    expect(getAllByText('trusted-client').length).toBeGreaterThanOrEqual(2);
   });
 
   it('toggles to OpenSSL-like details in the same panel and back to standard details', async () => {
