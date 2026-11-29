@@ -150,8 +150,15 @@ describe('App.svelte — loading state', () => {
 describe('App.svelte — ready state', () => {
   it('transitions to ready state on "certificate" message', async () => {
     const { getByTestId } = await renderMounted();
-    sendMessage({ type: 'certificate', chain: [sampleCert()], activeIndex: 0 });
+    sendMessage({ type: 'certificate', chain: [sampleCert({ sourceFormat: 'jks' })], activeIndex: 0 });
     await waitFor(() => expect(getByTestId('viewer-state-ready')).toBeInTheDocument());
+  });
+
+  it('shows the source format beside the certificate version and role', async () => {
+    const { getByTestId, getByText } = await renderMounted();
+    sendMessage({ type: 'certificate', chain: [sampleCert({ sourceFormat: 'jks' })], activeIndex: 0 });
+    await waitFor(() => expect(getByTestId('viewer-state-ready')).toBeInTheDocument());
+    expect(getByText('JKS')).toBeInTheDocument();
   });
 
   it('hides the idle state indicator once the certificate arrives', async () => {

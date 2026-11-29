@@ -163,6 +163,11 @@
         <h1 class="cert-cn">{cert.subject.commonName ?? cert.subject.raw}</h1>
         <div class="cert-badges">
           <span class="meta-badge version">v{cert.version}</span>
+          {#if cert.sourceFormat}
+            <span class="meta-badge format" title={`Source format: ${cert.sourceFormat.toUpperCase()}`}>
+              {cert.sourceFormat.toUpperCase()}
+            </span>
+          {/if}
           {#if cert.isCA}
             <span class="meta-badge ca">Certificate Authority</span>
           {:else}
@@ -653,6 +658,11 @@
     background: rgba(255,255,255,0.06);
     color: var(--vscode-descriptionForeground, #888);
     border: 1px solid rgba(255,255,255,0.09);
+  }
+  .meta-badge.format {
+    background: rgba(166,227,161,0.12);
+    color: #a6e3a1;
+    border: 1px solid rgba(166,227,161,0.28);
   }
   .meta-badge.ca {
     background: rgba(148,130,209,0.18);
