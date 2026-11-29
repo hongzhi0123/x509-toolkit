@@ -23,6 +23,58 @@ function isCsrText(text: string): boolean {
   );
 }
 
+function isJksBuffer(raw: Buffer): boolean {
+  return raw.length >= 4 &&
+    raw[0] === 0xfe && raw[1] === 0xed &&
+    raw[2] === 0xfe && raw[3] === 0xed;
+}
+
+/**
+ * A PFX starts with SEQUENCE { INTEGER version (3), ContentInfo ... }.
+ * Checking the ContentInfo content type avoids treating an arbitrary DER
+ * certificate (which also starts with SEQUENCE) as a password-protected PFX.
+ */
+function isP12Buffer(raw: Buffer): boolean {
+  try {
+    const readTlv = (buffer: Buffer, state: { offset: number }): { tag: number; value: Buffer } => {
+      if (state.offset + 2 > buffer.length) throw new Error('truncated');
+      const tag = buffer[state.offset++];
+      const lengthByte = buffer[state.offset++];
+      let length: number;
+      if (lengthByte < 0x80) {
+        length = lengthByte;
+      } else {
+        const count = lengthByte & 0x7f;
+        if (count === 0 || count > 4 || state.offset + count > buffer.length) throw new Error('invalid length');
+        length = 0;
+        for (let i = 0; i < count; i++) length = (length * 256) + buffer[state.offset++];
+      }
+      if (state.offset + length > buffer.length) throw new Error('truncated');
+      const value = buffer.subarray(state.offset, state.offset + length);
+      state.offset += length;
+      return { tag, value };
+    };
+
+    const outer = readTlv(raw, { offset: 0 });
+    if (outer.tag !== 0x30) return false;
+    const outerState = { offset: 0 };
+    const version = readTlv(outer.value, outerState);
+    if (version.tag !== 0x02 || version.value.length !== 1 || version.value[0] !== 3) return false;
+    const contentInfo = readTlv(outer.value, outerState);
+    if (contentInfo.tag !== 0x30) return false;
+    const contentType = readTlv(contentInfo.value, { offset: 0 });
+    if (contentType.tag !== 0x06) return false;
+    const dataOid = Buffer.from([0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x01]);
+    const signedDataOid = Buffer.from([0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02]);
+    const encryptedDataOid = Buffer.from([0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x06]);
+    return contentType.value.equals(dataOid) ||
+      contentType.value.equals(signedDataOid) ||
+      contentType.value.equals(encryptedDataOid);
+  } catch {
+    return false;
+  }
+}
+
 function getMainViewerPanel(context: vscode.ExtensionContext): vscode.WebviewPanel {
   const panel = getOrCreatePanel(context.extensionUri, context);
   sendLoading(panel);
@@ -118,7 +170,9 @@ export async function sendParsedFile(
     }
 
     panel = getMainViewerPanel(context);
-    if (lowerExt === 'jks') {
+    const isJks = lowerExt === 'jks' || isJksBuffer(raw);
+    const isP12 = lowerExt === 'p12' || lowerExt === 'pfx' || isP12Buffer(raw);
+    if (isJks) {
       const password = await requestPassphraseFromWebview(panel, fileName, {
         title: 'JKS Keystore Password',
         description: `Enter the password for ${fileName}. Leave empty if the keystore has no password.`,
@@ -144,7 +198,7 @@ export async function sendParsedFile(
       return;
     }
 
-    if (lowerExt === 'p12' || lowerExt === 'pfx') {
+    if (isP12) {
       const password = await requestPassphraseFromWebview(panel, fileName, {
         title: 'P12 / PFX Password',
         description: `Enter the password for ${fileName}. Leave empty if the file has no password.`,

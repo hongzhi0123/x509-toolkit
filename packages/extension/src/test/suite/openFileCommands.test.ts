@@ -135,6 +135,10 @@ suite('openFile and openFromExplorer commands', () => {
   let crlPath: string;
   let csrPath: string;
   let derCertPath: string;
+  let extensionlessPemPath: string;
+  let extensionlessDerPath: string;
+  let extensionlessP12Path: string;
+  let extensionlessJksPath: string;
   let jksPath: string;
   let p12StoredAsJksPath: string;
   let keyPath: string;
@@ -153,7 +157,15 @@ suite('openFile and openFromExplorer commands', () => {
     const [certificate] = await parseP12(p12Buffer, 'test-password');
     derCertPath = path.join(tmpDir, 'leaf.der');
     fs.writeFileSync(derCertPath, pemCertificateToDer(certificate.raw));
+    extensionlessPemPath = path.join(tmpDir, 'certificate-without-extension');
+    fs.writeFileSync(extensionlessPemPath, certificate.raw, 'utf8');
+    extensionlessDerPath = path.join(tmpDir, 'der-without-extension');
+    fs.writeFileSync(extensionlessDerPath, pemCertificateToDer(certificate.raw));
+    extensionlessP12Path = path.join(tmpDir, 'p12-without-extension');
+    fs.writeFileSync(extensionlessP12Path, p12Buffer);
     jksPath = path.resolve(__dirname, '../../../../../core/src/test/fixtures/jks-private.jks');
+    extensionlessJksPath = path.join(tmpDir, 'jks-without-extension');
+    fs.copyFileSync(jksPath, extensionlessJksPath);
     p12StoredAsJksPath = path.join(tmpDir, 'p12-keystore.jks');
     fs.writeFileSync(p12StoredAsJksPath, p12Buffer);
     certStoredAsKeyPath = path.join(tmpDir, 'cert-stored-as-key.key');
@@ -265,6 +277,50 @@ suite('openFile and openFromExplorer commands', () => {
     assert.ok(msg);
     assert.strictEqual(msg?.chain[0].sourceFormat, 'der');
     assert.strictEqual(msg?.chain[0].subject.commonName, 'command-route-cert');
+  });
+
+  test('openFromExplorer detects an extensionless PEM certificate', async () => {
+    await openFromExplorer(mockContext())(vscode.Uri.file(extensionlessPemPath));
+    assert.strictEqual(createWebviewPanelStub.firstCall.args[0], 'x509toolkit');
+    const panel = createdPanels[0];
+    await panel.fireMessage({ type: 'ready' });
+    const message = findPostedMessage<ExtToWebviewMsg & { type: 'certificate'; chain: Array<{ sourceFormat?: string }> }>(panel, 'certificate');
+    assert.strictEqual(message?.chain[0].sourceFormat, 'pem');
+  });
+
+  test('openFromExplorer detects an extensionless DER certificate', async () => {
+    await openFromExplorer(mockContext())(vscode.Uri.file(extensionlessDerPath));
+    assert.strictEqual(createWebviewPanelStub.firstCall.args[0], 'x509toolkit');
+    const panel = createdPanels[0];
+    await panel.fireMessage({ type: 'ready' });
+    const message = findPostedMessage<ExtToWebviewMsg & { type: 'certificate'; chain: Array<{ sourceFormat?: string }> }>(panel, 'certificate');
+    assert.strictEqual(message?.chain[0].sourceFormat, 'der');
+  });
+
+  test('openFromExplorer detects extensionless P12 and preserves the password prompt', async () => {
+    const openPromise = openFromExplorer(mockContext())(vscode.Uri.file(extensionlessP12Path));
+    const panel = createdPanels[0];
+    await panel.fireMessage({ type: 'ready' });
+    const request = findPostedMessage<ExtToWebviewMsg & { type: 'requestPassphrase'; requestId: string }>(panel, 'requestPassphrase');
+    assert.ok(request);
+    assert.strictEqual(request?.title, 'P12 / PFX Password');
+    await panel.fireMessage({ type: 'passphraseResponse', requestId: request!.requestId, passphrase: 'test-password' });
+    await openPromise;
+    const message = findPostedMessage<ExtToWebviewMsg & { type: 'certificate'; chain: Array<{ sourceFormat?: string }> }>(panel, 'certificate');
+    assert.strictEqual(message?.chain[0].sourceFormat, 'p12');
+  });
+
+  test('openFromExplorer detects extensionless JKS and preserves the password prompt', async () => {
+    const openPromise = openFromExplorer(mockContext())(vscode.Uri.file(extensionlessJksPath));
+    const panel = createdPanels[0];
+    await panel.fireMessage({ type: 'ready' });
+    const request = findPostedMessage<ExtToWebviewMsg & { type: 'requestPassphrase'; requestId: string }>(panel, 'requestPassphrase');
+    assert.ok(request);
+    assert.strictEqual(request?.title, 'JKS Keystore Password');
+    await panel.fireMessage({ type: 'passphraseResponse', requestId: request!.requestId, passphrase: 'changeit' });
+    await openPromise;
+    const message = findPostedMessage<ExtToWebviewMsg & { type: 'keystore'; entries: Array<{ certificates: Array<{ sourceFormat?: string }> }> }>(panel, 'keystore');
+    assert.strictEqual(message?.entries[0].certificates[0].sourceFormat, 'jks');
   });
 
   test('openFromExplorer opens a JKS file after the webview passphrase round trip', async () => {
