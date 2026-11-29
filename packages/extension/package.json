@@ -80,6 +80,9 @@
             "filenamePattern": "*.pfx"
           },
           {
+            "filenamePattern": "*.jks"
+          },
+          {
             "filenamePattern": "*.csr"
           },
           {
@@ -169,7 +172,7 @@
       "explorer/context": [
         {
           "command": "x509toolkit.openFromExplorer",
-          "when": "resourceExtname =~ /^\\.(pem|crt|cer|der|p7b|p7c|p12|pfx|csr|req|key|pk8|p8|pub|crl)$/i",
+          "when": "resourceExtname =~ /^\\.(pem|crt|cer|der|p7b|p7c|p12|pfx|jks|csr|req|key|pk8|p8|pub|crl)$/i",
           "group": "navigation@100"
         }
       ],

@@ -5,7 +5,7 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import * as vscode from 'vscode';
 import { X509Certificate } from '@peculiar/x509';
-import { canonicalizePemBlocks, containsPemBlock, formatIssuerChainFailure, looksLikeKeyFile, parseCertificate, parseCsr, parseP12, parsePEMChain, toOneLinePem, toRawBase64, validateIssuerChain } from '@x509-toolkit/core';
+import { canonicalizePemBlocks, containsPemBlock, formatIssuerChainFailure, looksLikeKeyFile, parseCertificate, parseCsr, parseJksKeystore, parseP12, parsePEMChain, toOneLinePem, toRawBase64, validateIssuerChain } from '@x509-toolkit/core';
 import type { ExtToWebviewMsg, WebviewToExtMsg } from '@x509-toolkit/core';
 import { buildHtml, createMessageQueue } from '../utils/webviewPanelUtils';
 import { requestPassphrase, resolvePassphraseRequest } from '../utils/requestBridgeUtils';
@@ -16,6 +16,7 @@ const CRL_EDITOR_VIEW_TYPE = 'x509toolkit.crlViewerEditor';
 
 const SUPPORTED_PATTERNS = ['*.pem', '*.crt', '*.cer', '*.der', '*.csr', '*.req'];
 const P12_PATTERNS = ['*.p12', '*.pfx'];
+const JKS_PATTERNS = ['*.jks'];
 const KEY_PATTERNS = ['*.key', '*.pk8', '*.p8', '*.pub'];
 const CRL_PATTERNS = ['*.crl'];
 
@@ -372,6 +373,36 @@ async function sendDocumentToWebview(
     return;
   }
 
+  if (ext === 'jks') {
+    const password = await requestPassphraseFromWebview(fileName, {
+      title: 'JKS Keystore Password',
+      description: `Enter the password for ${fileName}. Leave empty if the keystore has no password.`,
+      buttonLabel: 'Open',
+    });
+    if (password === null) {
+      throw new Error('Operation cancelled.');
+    }
+
+    let certs;
+    try {
+      const entries = await parseJksKeystore(raw, password);
+      certs = entries.flatMap((entry) => entry.certificates);
+    } catch (jksError: unknown) {
+      const jksMessage = (jksError as Error).message ?? String(jksError);
+      if (!/failed to parse jks keystore:\s*invalid keystore format/i.test(jksMessage)) {
+        throw jksError;
+      }
+
+      certs = await parseP12(raw, password);
+      certs.forEach((cert) => { cert.sourceFormat = 'p12'; });
+    }
+
+    const message: ExtToWebviewMsg = { type: 'certificate', chain: certs, activeIndex: 0 };
+    cache && (cache.message = message);
+    queue.post(panel, message);
+    return;
+  }
+
   if (ext === 'csr' || ext === 'req' || isCsrText(asText)) {
     const csrData = await parseCsr(raw);
     const message: ExtToWebviewMsg = { type: 'csr', data: csrData };
@@ -690,6 +721,7 @@ export async function syncCustomEditorAssociations(): Promise<void> {
   updateManagedAssociations(updatedMap, enabled, [
     { patterns: SUPPORTED_PATTERNS, viewType: EDITOR_VIEW_TYPE },
     { patterns: P12_PATTERNS, viewType: EDITOR_VIEW_TYPE },
+    { patterns: JKS_PATTERNS, viewType: EDITOR_VIEW_TYPE },
     { patterns: KEY_PATTERNS, viewType: KEY_EDITOR_VIEW_TYPE },
     { patterns: CRL_PATTERNS, viewType: CRL_EDITOR_VIEW_TYPE },
   ]);

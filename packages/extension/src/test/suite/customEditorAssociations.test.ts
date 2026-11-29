@@ -59,6 +59,7 @@ suite('custom editor associations', () => {
     assert.strictEqual(associations['*.pem'], 'x509toolkit.certCsrViewerEditor');
     assert.strictEqual(associations['*.p12'], 'x509toolkit.certCsrViewerEditor');
     assert.strictEqual(associations['*.pfx'], 'x509toolkit.certCsrViewerEditor');
+    assert.strictEqual(associations['*.jks'], 'x509toolkit.certCsrViewerEditor');
     assert.strictEqual(associations['*.key'], 'x509toolkit.keyViewerEditor');
     assert.strictEqual(associations['*.crl'], 'x509toolkit.crlViewerEditor');
   });
@@ -76,6 +77,7 @@ suite('custom editor associations', () => {
         return {
           '*.pem': 'x509toolkit.certViewerEditor',
           '*.p12': 'x509toolkit.certCsrViewerEditor',
+          '*.jks': 'x509toolkit.certCsrViewerEditor',
           '*.key': 'x509toolkit.keyViewerEditor',
           '*.crl': 'x509toolkit.crlViewerEditor',
           '*.foo': 'x509toolkit.certViewerEditor',
@@ -107,6 +109,7 @@ suite('custom editor associations', () => {
 
     assert.strictEqual(associations['*.pem'], undefined);
     assert.strictEqual(associations['*.p12'], undefined);
+    assert.strictEqual(associations['*.jks'], undefined);
     assert.strictEqual(associations['*.key'], undefined);
     assert.strictEqual(associations['*.crl'], undefined);
     assert.strictEqual(associations['*.foo'], 'x509toolkit.certViewerEditor');
@@ -129,6 +132,7 @@ suite('custom editor associations', () => {
           '*.der': 'x509toolkit.certCsrViewerEditor',
           '*.p12': 'x509toolkit.certCsrViewerEditor',
           '*.pfx': 'x509toolkit.certCsrViewerEditor',
+          '*.jks': 'x509toolkit.certCsrViewerEditor',
           '*.csr': 'x509toolkit.certCsrViewerEditor',
           '*.req': 'x509toolkit.certCsrViewerEditor',
           '*.key': 'x509toolkit.keyViewerEditor',

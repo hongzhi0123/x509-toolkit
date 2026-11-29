@@ -89,7 +89,17 @@ export interface CertificateData {
   /** Present when this cert was loaded from a P12/PFX that included the matching private key */
   privateKey?: PrivateKeyInfo;
   /** Format of the source file this certificate was loaded from */
-  sourceFormat?: 'pem' | 'der' | 'p12';
+  sourceFormat?: 'pem' | 'der' | 'p12' | 'jks';
+}
+
+export type JksEntryKind = 'trusted-certificate' | 'private-key';
+
+export interface JksEntry {
+  alias: string;
+  kind: JksEntryKind;
+  certificates: CertificateData[];
+  /** Present for private-key entries and attached to the leaf certificate as well. */
+  privateKey?: PrivateKeyInfo;
 }
 
 export interface TlsConnectionInfo {

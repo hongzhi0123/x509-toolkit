@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { canonicalizePemBlocks, containsPemBlock, parseCertificate, parsePEMChain, parseCsr, parseP12, looksLikeKeyFile } from '@x509-toolkit/core';
+import { canonicalizePemBlocks, containsPemBlock, parseCertificate, parsePEMChain, parseCsr, parseJksKeystore, parseP12, looksLikeKeyFile } from '@x509-toolkit/core';
 import {
   getOrCreatePanel,
   sendLoading,
@@ -68,9 +68,9 @@ export async function sendParsedPemText(
 }
 
 /**
- * Handles a raw certificate file buffer — dispatches to P12, CSR, PEM chain, or DER
+ * Handles a raw certificate file buffer — dispatches to JKS, P12, CSR, PEM chain, or DER
  * based on the file extension and content headers, then sends the result to the panel.
- * For P12/PFX files, prompts for a passphrase via the webview. Handles errors internally.
+ * For JKS and P12/PFX files, prompts for a passphrase via the webview. Handles errors internally.
  */
 export async function sendParsedFile(
   raw: Buffer,
@@ -117,6 +117,33 @@ export async function sendParsedFile(
     }
 
     panel = getMainViewerPanel(context);
+    if (lowerExt === 'jks') {
+      const password = await requestPassphraseFromWebview(panel, fileName, {
+        title: 'JKS Keystore Password',
+        description: `Enter the password for ${fileName}. Leave empty if the keystore has no password.`,
+        buttonLabel: 'Open',
+      });
+      if (password === null) {
+        sendError(panel, 'Operation cancelled.');
+        return;
+      }
+      try {
+        const entries = await parseJksKeystore(raw, password);
+        const certificates = entries.flatMap(entry => entry.certificates);
+        sendCertificates(panel, certificates, 0);
+      } catch (jksError: unknown) {
+        const jksMessage = (jksError as Error).message ?? String(jksError);
+        if (!/failed to parse jks keystore:\s*invalid keystore format/i.test(jksMessage)) {
+          throw jksError;
+        }
+
+        const certificates = await parseP12(raw, password);
+        certificates.forEach(c => { c.sourceFormat = 'p12'; });
+        sendCertificates(panel, certificates, 0);
+      }
+      return;
+    }
+
     if (lowerExt === 'p12' || lowerExt === 'pfx') {
       const password = await requestPassphraseFromWebview(panel, fileName, {
         title: 'P12 / PFX Password',

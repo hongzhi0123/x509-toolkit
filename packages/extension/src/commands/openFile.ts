@@ -10,7 +10,7 @@ export function openFile(
       canSelectMany: false,
       openLabel: 'Open X.509 File',
       filters: {
-        'X.509 Files': ['pem', 'crt', 'cer', 'der', 'p7b', 'p7c', 'p12', 'pfx', 'csr', 'req', 'crl', 'key', 'pk8', 'p8'],
+        'X.509 Files': ['pem', 'crt', 'cer', 'der', 'p7b', 'p7c', 'p12', 'pfx', 'jks', 'csr', 'req', 'crl', 'key', 'pk8', 'p8'],
         'All Files': ['*'],
       },
     });

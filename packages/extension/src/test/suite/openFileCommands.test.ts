@@ -135,6 +135,8 @@ suite('openFile and openFromExplorer commands', () => {
   let crlPath: string;
   let csrPath: string;
   let derCertPath: string;
+  let jksPath: string;
+  let p12StoredAsJksPath: string;
   let keyPath: string;
   let certStoredAsKeyPath: string;
   let certOneLinePemPath: string;
@@ -151,6 +153,9 @@ suite('openFile and openFromExplorer commands', () => {
     const [certificate] = await parseP12(p12Buffer, 'test-password');
     derCertPath = path.join(tmpDir, 'leaf.der');
     fs.writeFileSync(derCertPath, pemCertificateToDer(certificate.raw));
+    jksPath = path.resolve(__dirname, '../../../../../core/src/test/fixtures/jks-private.jks');
+    p12StoredAsJksPath = path.join(tmpDir, 'p12-keystore.jks');
+    fs.writeFileSync(p12StoredAsJksPath, p12Buffer);
     certStoredAsKeyPath = path.join(tmpDir, 'cert-stored-as-key.key');
     fs.writeFileSync(certStoredAsKeyPath, certificate.raw, 'utf8');
     certOneLinePemPath = path.join(tmpDir, 'cert-one-line.pem');
@@ -259,6 +264,60 @@ suite('openFile and openFromExplorer commands', () => {
     const msg = findPostedMessage<ExtToWebviewMsg & { type: 'certificate'; chain: Array<{ sourceFormat?: string; subject: { commonName?: string } }> }>(panel, 'certificate');
     assert.ok(msg);
     assert.strictEqual(msg?.chain[0].sourceFormat, 'der');
+    assert.strictEqual(msg?.chain[0].subject.commonName, 'command-route-cert');
+  });
+
+  test('openFromExplorer opens a JKS file after the webview passphrase round trip', async () => {
+    const openPromise = openFromExplorer(mockContext())(vscode.Uri.file(jksPath));
+
+    assert.strictEqual(createWebviewPanelStub.firstCall.args[0], 'x509toolkit');
+    const panel = createdPanels[0];
+    await panel.fireMessage({ type: 'ready' });
+
+    const request = findPostedMessage<ExtToWebviewMsg & { type: 'requestPassphrase'; requestId: string }>(panel, 'requestPassphrase');
+    assert.ok(request);
+    assert.strictEqual(request?.title, 'JKS Keystore Password');
+    assert.match(request?.description ?? '', /keystore/i);
+
+    await panel.fireMessage({ type: 'passphraseResponse', requestId: request!.requestId, passphrase: 'changeit' });
+    await openPromise;
+
+    const msg = findPostedMessage<ExtToWebviewMsg & { type: 'certificate'; chain: Array<{ sourceFormat?: string; subject: { commonName?: string }; privateKey?: unknown }> }>(panel, 'certificate');
+    assert.ok(msg);
+    assert.strictEqual(msg?.chain[0].sourceFormat, 'jks');
+    assert.strictEqual(msg?.chain[0].subject.commonName, 'JKS Server');
+    assert.ok(msg?.chain[0].privateKey);
+  });
+
+  test('openFromExplorer reports JKS password cancellation', async () => {
+    const openPromise = openFromExplorer(mockContext())(vscode.Uri.file(jksPath));
+
+    const panel = createdPanels[0];
+    await panel.fireMessage({ type: 'ready' });
+    const request = findPostedMessage<ExtToWebviewMsg & { type: 'requestPassphrase'; requestId: string }>(panel, 'requestPassphrase');
+    assert.ok(request);
+
+    await panel.fireMessage({ type: 'passphraseResponse', requestId: request!.requestId, passphrase: null });
+    await openPromise;
+
+    const msg = findPostedMessage<ExtToWebviewMsg & { type: 'error'; message: string }>(panel, 'error');
+    assert.strictEqual(msg?.message, 'Operation cancelled.');
+  });
+
+  test('openFromExplorer falls back to P12 for PKCS#12 content with a JKS extension', async () => {
+    const openPromise = openFromExplorer(mockContext())(vscode.Uri.file(p12StoredAsJksPath));
+
+    const panel = createdPanels[0];
+    await panel.fireMessage({ type: 'ready' });
+    const request = findPostedMessage<ExtToWebviewMsg & { type: 'requestPassphrase'; requestId: string }>(panel, 'requestPassphrase');
+    assert.ok(request);
+
+    await panel.fireMessage({ type: 'passphraseResponse', requestId: request!.requestId, passphrase: 'test-password' });
+    await openPromise;
+
+    const msg = findPostedMessage<ExtToWebviewMsg & { type: 'certificate'; chain: Array<{ sourceFormat?: string; subject: { commonName?: string } }> }>(panel, 'certificate');
+    assert.ok(msg);
+    assert.strictEqual(msg?.chain[0].sourceFormat, 'p12');
     assert.strictEqual(msg?.chain[0].subject.commonName, 'command-route-cert');
   });
 
