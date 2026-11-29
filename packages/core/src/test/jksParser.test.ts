@@ -54,6 +54,20 @@ describe('parseJksKeystore', () => {
     expect(privateKeySpki.equals(certificateSpki)).toBe(true);
   });
 
+  it('preserves leaf-first certificate order for a private-key chain', async () => {
+    const entries = await parseJksKeystore(readFixture('jks-private-chain.jks'), password);
+    const entry = entries.find(candidate => candidate.alias === 'server');
+
+    expect(entry?.kind).toBe('private-key');
+    expect(entry?.certificates.map(certificate => certificate.subject.commonName)).toEqual([
+      'JKS Chain Leaf',
+      'JKS Chain Root',
+    ]);
+    expect(entry?.certificates.every(certificate => certificate.sourceFormat === 'jks')).toBe(true);
+    expect(entry?.certificates[0].privateKey).toEqual(entry?.privateKey);
+    expect(entry?.certificates[1].privateKey).toBeUndefined();
+  });
+
   it('parses a mixed keystore with private-key and trusted-certificate aliases', async () => {
     const entries = await parseJksKeystore(readFixture('jks-multi-entry.jks'), password);
 
@@ -88,6 +102,18 @@ describe('parseJksKeystore', () => {
     await expect(
       parseJksKeystore(Buffer.from('not a keystore'), password),
     ).rejects.toThrow(/failed to parse jks keystore/i);
+  });
+
+  it('rejects a DER certificate instead of treating it as a JKS keystore', async () => {
+    await expect(
+      parseJksKeystore(readFixture('jks-der-certificate.cer'), password),
+    ).rejects.toThrow(/failed to parse jks keystore|invalid keystore format/i);
+  });
+
+  it('rejects unsupported JCEKS secret-key entries', async () => {
+    await expect(
+      parseJksKeystore(readFixture('jceks-secret.jceks'), password),
+    ).rejects.toThrow(/failed to parse jks keystore|invalid keystore format|no supported x\.509 entries/i);
   });
 
   it('rejects PKCS#12 input so callers can preserve the P12 parser', async () => {

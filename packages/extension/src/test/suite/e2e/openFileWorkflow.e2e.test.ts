@@ -12,6 +12,10 @@ import { findPostedMessage, mockContext, mockExtensionUri, waitForPostedMessage 
 
 type RequestPassphraseMsg = ExtToWebviewMsg & { type: 'requestPassphrase'; requestId: string };
 type CertificateMsg = ExtToWebviewMsg & { type: 'certificate'; chain: Array<{ subject: { commonName?: string } }> };
+type KeystoreMsg = ExtToWebviewMsg & {
+  type: 'keystore';
+  entries: Array<{ alias: string; kind: string; certificates: Array<{ subject: { commonName?: string } }> }>;
+};
 type ErrorMsg = ExtToWebviewMsg & { type: 'error'; message: string };
 
 async function waitForPassphraseRequestWithReadyPings(
@@ -84,6 +88,48 @@ suite('e2e: open file workflow', () => {
       type: 'passphraseResponse',
       requestId: passphraseRequest.requestId,
       passphrase: 'wrong-pass',
+    });
+
+    await runOpenFile;
+
+    const errorMsg = await waitForPostedMessage<ErrorMsg>(postMessageSpy, 'error');
+    assert.match(errorMsg.message, /password|corrupted|failed to parse/i);
+  });
+
+  test('opens a keytool-generated JKS through the passphrase bridge', async () => {
+    const postMessageSpy = sinon.spy(panel.webview, 'postMessage');
+    const jksPath = path.resolve(__dirname, '../../../../../../core/src/test/fixtures/jks-private.jks');
+
+    sinon.stub(vscode.window, 'showOpenDialog').resolves([vscode.Uri.file(jksPath)]);
+
+    const runOpenFile = openFile(mockContext())();
+    const passphraseRequest = await waitForPassphraseRequestWithReadyPings(panel, postMessageSpy);
+    await handleWebviewMessage(panel, {
+      type: 'passphraseResponse',
+      requestId: passphraseRequest.requestId,
+      passphrase: 'changeit',
+    });
+
+    await runOpenFile;
+
+    const keystoreMsg = await waitForPostedMessage<KeystoreMsg>(postMessageSpy, 'keystore');
+    assert.strictEqual(keystoreMsg.entries[0].alias, 'server');
+    assert.strictEqual(keystoreMsg.entries[0].kind, 'private-key');
+    assert.strictEqual(keystoreMsg.entries[0].certificates[0].subject.commonName, 'JKS Server');
+  });
+
+  test('shows an error when a JKS password is incorrect', async () => {
+    const postMessageSpy = sinon.spy(panel.webview, 'postMessage');
+    const jksPath = path.resolve(__dirname, '../../../../../../core/src/test/fixtures/jks-private.jks');
+
+    sinon.stub(vscode.window, 'showOpenDialog').resolves([vscode.Uri.file(jksPath)]);
+
+    const runOpenFile = openFile(mockContext())();
+    const passphraseRequest = await waitForPassphraseRequestWithReadyPings(panel, postMessageSpy);
+    await handleWebviewMessage(panel, {
+      type: 'passphraseResponse',
+      requestId: passphraseRequest.requestId,
+      passphrase: 'wrong-password',
     });
 
     await runOpenFile;
