@@ -8,7 +8,7 @@ A VS Code extension for viewing, analyzing, and creating X.509 certificates with
 
 ### Custom Editors (Default)
 
-Supported certificate, CSR, key, CRL, and P12/PFX files now open directly in X.509 Toolkit custom editors by default.
+Supported certificate, CSR, key, CRL, P12/PFX, and JKS files now open directly in X.509 Toolkit custom editors by default.
 
 - **Enabled by default**: `x509toolkit.useCustomEditor.enabled = true`
 - **Disable custom editors**: set `x509toolkit.useCustomEditor.enabled` to `false` in User or Workspace settings
@@ -21,6 +21,13 @@ Open certificates in several ways:
 - **From editor selection** — Select any PEM-encoded certificate text in an open file, then right-click → *X.509 Toolkit: Show Certificate from Selection* or use the Command Palette. Works in any file type.
 - **Open a certificate file** — Load a PEM, DER, PKCS#7, or PKCS#12/PFX file from disk via the Command Palette.
 - **Open a P12/PFX file** — Dedicated command for PKCS#12 keystores. A password prompt appears for encrypted files; leave it empty if the file has no password.
+- **Open a JKS file** — Inspect Java KeyStore files through the same certificate viewer. Trusted-certificate entries and private-key entries are shown by alias, with private-key certificate chains preserved in order.
+
+### Java KeyStore Support
+
+JKS files (`.jks`) are read-only. The extension supports X.509 trusted-certificate entries and private-key entries, including their certificate chains. Opening a JKS prompts for the keystore password through the webview passphrase dialog; cancellation and incorrect passwords are reported in the viewer.
+
+Format detection is content-aware. If a file named `.jks` is actually PKCS#12, the extension falls back to the existing PKCS#12 parser. JCEKS secret-key entries and keystore editing, creation, alias management, and secret-key export are not supported.
 
 ### Certificate Details
 
@@ -115,7 +122,7 @@ The signed certificate and private key are saved as a PKCS#12 file, which is the
 | Command | Description |
 |---|---|
 | `X.509 Toolkit: Show X.509 from Selection` | Parse PEM from the active editor's selected text |
-| `X.509 Toolkit: Open X.509 File` | Open a PEM, DER, P7B, P12, PFX, CSR, key, or CRL file from disk |
+| `X.509 Toolkit: Open X.509 File` | Open a PEM, DER, P7B, P12, PFX, JKS, CSR, key, or CRL file from disk |
 | `X.509 Toolkit: Create Certificate` | Open the certificate generation form |
 | `X.509 Toolkit: Inspect TLS Server Certificate` | Inspect and display a live TLS server certificate chain |
 | `X.509 Toolkit: Convert Certificate Format` | Open the conversion hub |
@@ -131,6 +138,7 @@ The **Show Certificate from Selection** command is also available in the editor 
 | DER (binary) | `.der`, `.cer` | Single certificate |
 | PKCS#7 | `.p7b`, `.p7c` | Certificate bundle |
 | PKCS#12 / PFX | `.p12`, `.pfx` | Keystore; supports password-protected files |
+| Java KeyStore | `.jks` | Read-only X.509 trusted and private-key entries; aliases and chains are preserved |
 | PKCS#10 CSR | `.csr`, `.req` | Certificate Signing Request (PEM or DER) |
 | Private/Public key | `.key`, `.pk8`, `.p8`, `.pub` | Key viewer, key details, export support |
 | CRL | `.crl` | Certificate revocation list viewer |
@@ -141,6 +149,7 @@ The **Show Certificate from Selection** command is also available in the editor 
 - **Extension host**: TypeScript compiled with webpack
 - **Certificate parsing**: [`@peculiar/x509`](https://github.com/PeculiarVentures/x509) + [`@peculiar/webcrypto`](https://github.com/PeculiarVentures/webcrypto)
 - **P12 parsing & generation**: [`node-forge`](https://github.com/digitalbazaar/forge)
+- **JKS parsing**: [`jks-js`](https://www.npmjs.com/package/jks-js)
 - **Webview UI**: [Svelte 4](https://svelte.dev/) + [Vite](https://vitejs.dev/)
 
 ## Development

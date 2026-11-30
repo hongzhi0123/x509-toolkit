@@ -1,8 +1,8 @@
 {
   "name": "x509-toolkit",
   "displayName": "X.509 Certificate Toolkit",
-  "description": "View and analyze X.509 certificates. Supports PEM, DER, PFX files.",
-  "version": "0.7.0",
+  "description": "View and analyze X.509 certificates. Supports PEM, DER, PFX, and JKS files.",
+  "version": "0.8.0",
   "publisher": "hongzhi0123",
   "icon": "images/icon.png",
   "license": "MIT",
@@ -32,6 +32,8 @@
     "pfx",
     "p12",
     "pkcs12",
+    "jks",
+    "keystore",
     "ssl",
     "tls",
     "pkix"

@@ -4,6 +4,20 @@ All notable changes to this project will be documented here.
 
 ---
 
+## [0.8.0] - 2026-11-29
+
+### Added
+- Read-only Java KeyStore (`.jks`) support
+- JKS trusted-certificate and private-key entry viewing with alias navigation
+- JKS certificate-chain preservation and private-key matching
+- Content-aware fallback for `.jks` files that contain PKCS#12 data
+
+### Changed
+- Updated the extension version to `0.8.0`
+
+### Limitations
+- JCEKS secret-key entries and JKS editing, creation, and alias management are not supported
+
 ## [0.7.0] - 2026-11-23
 
 ### Added

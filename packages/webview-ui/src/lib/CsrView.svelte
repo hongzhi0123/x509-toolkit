@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte';
+  import { createEventDispatcher, beforeUpdate } from 'svelte';
   import type { CsrData } from '../types';
   import SectionCard from './SectionCard.svelte';
   import FieldRow from './FieldRow.svelte';
   import ExtensionsList from './ExtensionsList.svelte';
+  import OpenSslLikeTextView from './OpenSslLikeTextView.svelte';
 
   export let csr: CsrData;
   export let showTextEditorButton = false;
@@ -22,6 +23,25 @@
   function saveKey(): void { dispatch('saveKey'); }
   function saveBoth(): void { dispatch('saveBoth'); }
   function openAsTextEditor(): void { dispatch('openAsTextEditor'); }
+
+  let detailMode: 'standard' | 'openssl-like' = 'standard';
+  let previousCsr: CsrData = csr;
+
+  // A different CSR in the same panel instance starts back in standard view.
+  beforeUpdate(() => {
+    if (csr !== previousCsr) {
+      previousCsr = csr;
+      detailMode = 'standard';
+    }
+  });
+
+  function toggleOpenSslLikeMode(): void {
+    detailMode = detailMode === 'standard' ? 'openssl-like' : 'standard';
+  }
+
+  function backToStandardMode(): void {
+    detailMode = 'standard';
+  }
 
   $: subject = csr.subject;
   $: pk = csr.publicKey;
@@ -45,6 +65,9 @@
         </div>
       </div>
       <div class="csr-header-right">
+        <button class="header-action-btn" on:click={toggleOpenSslLikeMode} title={detailMode === 'standard' ? 'Show OpenSSL-like text details' : 'Back to standard CSR details'}>
+          {detailMode === 'standard' ? 'OpenSSL-like View' : 'Standard View'}
+        </button>
         {#if showTextEditorButton}
           <button class="header-action-btn" on:click={openAsTextEditor} title="Reopen this file in the text editor">
             Open with Text Editor
@@ -106,6 +129,7 @@
 
   <!-- ── Sections ── -->
   <div class="sections">
+    {#if detailMode === 'standard'}
 
     <!-- Subject -->
     <SectionCard title="Subject" icon="📋">
@@ -172,6 +196,13 @@
         <FieldRow label="Key" value={csr.privateKeyDescription} />
         <p class="key-note">This is a separate artifact — it is never transmitted in the CSR. Use <em>Save Both…</em> above to save it.</p>
       </SectionCard>
+    {/if}
+    {:else}
+      <OpenSslLikeTextView
+        {csr}
+        on:copy={(e) => copyText(e.detail)}
+        on:back={backToStandardMode}
+      />
     {/if}
 
   </div><!-- /.sections -->

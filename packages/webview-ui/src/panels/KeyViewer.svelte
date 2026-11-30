@@ -5,6 +5,7 @@
   import FieldRow from '../lib/FieldRow.svelte';
   import HexValue from '../lib/HexValue.svelte';
   import PassphraseDialog from '../lib/PassphraseDialog.svelte';
+  import OpenSslLikeTextView from '../lib/OpenSslLikeTextView.svelte';
 
   const vscode = acquireVsCodeApi();
 
@@ -41,6 +42,9 @@
   let privateExportFormat: string = 'pkcs8-pem';
   let privateExportEncrypt = false;
   let publicExportFormat: string = 'spki-pem';
+
+  // Standard details vs. OpenSSL-like text
+  let detailMode: 'standard' | 'openssl-like' = 'standard';
 
   $: if (!keySeeded && initialKeyData) {
     keyData = initialKeyData;
@@ -102,10 +106,13 @@
           keyData = null;
           errorMessage = '';
           passphraseRequest = null;
+          detailMode = 'standard';
           break;
         case 'keyData':
           keyData = msg.key;
           state = 'ready';
+          // A newly loaded key always starts in standard view
+          detailMode = 'standard';
           // Reset export format to sensible default
           privateExportFormat = 'pkcs8-pem';
           privateExportEncrypt = false;
@@ -137,6 +144,14 @@
 
   function openAsTextEditor(): void {
     vscode.postMessage({ type: 'openAsTextEditor' } satisfies KeyViewerToExtMsg);
+  }
+
+  function toggleOpenSslLikeMode(): void {
+    detailMode = detailMode === 'standard' ? 'openssl-like' : 'standard';
+  }
+
+  function backToStandardMode(): void {
+    detailMode = 'standard';
   }
 
   function exportPrivateKey(): void {
@@ -208,11 +223,16 @@
     </div>
 
   {:else if state === 'ready' && keyData}
-    {#if showTextEditorButton}
-      <div class="viewer-toolbar">
-        <button class="action-btn" on:click={openAsTextEditor}>Open with Text Editor…</button>
-      </div>
-    {/if}
+    <div class="viewer-toolbar">
+      <button class="header-action-btn" on:click={toggleOpenSslLikeMode} title={detailMode === 'standard' ? 'Show OpenSSL-like text details' : 'Back to standard key details'}>
+        {detailMode === 'standard' ? 'OpenSSL-like View' : 'Standard View'}
+      </button>
+      {#if showTextEditorButton}
+        <button class="header-action-btn" on:click={openAsTextEditor}>Open with Text Editor…</button>
+      {/if}
+    </div>
+
+    {#if detailMode === 'standard'}
 
     <!-- Overview -->
     <SectionCard title="Key Overview" icon="🔑">
@@ -312,6 +332,13 @@
         <button class="action-btn" on:click={exportPublicKey}>Save Public Key…</button>
       </div>
     </SectionCard>
+    {:else}
+      <OpenSslLikeTextView
+        keyData={keyData}
+        on:copy={(e) => copy(e.detail)}
+        on:back={backToStandardMode}
+      />
+    {/if}
   {/if}
 </div>
 
@@ -327,7 +354,30 @@
   .viewer-toolbar {
     display: flex;
     justify-content: flex-end;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
     padding: 0 0.7rem;
+  }
+
+  .header-action-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.28rem 0.7rem;
+    background: var(--vscode-button-secondaryBackground, rgba(255,255,255,0.07));
+    color: var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground));
+    border: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.15));
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.75rem;
+    font-family: var(--vscode-font-family);
+    white-space: nowrap;
+    transition: background 0.12s, border-color 0.12s;
+  }
+
+  .header-action-btn:hover {
+    background: var(--vscode-button-secondaryHoverBackground, rgba(255,255,255,0.12));
+    border-color: var(--vscode-focusBorder, rgba(255,255,255,0.3));
   }
 
   .empty-state,

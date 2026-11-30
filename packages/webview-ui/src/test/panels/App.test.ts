@@ -220,17 +220,17 @@ describe('App.svelte — ready state', () => {
   });
 
   it('toggles to OpenSSL-like details in the same panel and back to standard details', async () => {
-    const { getByRole, getByTestId, queryByText, getByText } = await renderMounted();
+    const { getByRole, getByTestId, queryByText } = await renderMounted();
     sendMessage({ type: 'certificate', chain: [sampleCert()], activeIndex: 0 });
     await waitFor(() => expect(getByTestId('viewer-state-ready')).toBeInTheDocument());
 
-    const toggleBtn = getByRole('button', { name: 'OpenSSL-like Text' });
+    const toggleBtn = getByRole('button', { name: 'OpenSSL-like View' });
     await fireEvent.click(toggleBtn);
 
     await waitFor(() => expect(getByTestId('openssl-like-view')).toBeInTheDocument());
     expect(queryByText('Subject')).not.toBeInTheDocument();
 
-    await fireEvent.click(getByText('Back to Standard View'));
+    await fireEvent.click(getByRole('button', { name: 'Standard View' }));
 
     await waitFor(() => expect(queryByText('Subject')).toBeInTheDocument());
   });
@@ -247,7 +247,7 @@ describe('App.svelte — ready state', () => {
     });
     await waitFor(() => expect(getByTestId('viewer-chain-nav')).toBeInTheDocument());
 
-    await fireEvent.click(getByRole('button', { name: 'OpenSSL-like Text' }));
+    await fireEvent.click(getByRole('button', { name: 'OpenSSL-like View' }));
     await waitFor(() => expect(getByTestId('openssl-like-view')).toBeInTheDocument());
 
     await fireEvent.click(getByRole('button', { name: /root/ }));
@@ -297,6 +297,23 @@ describe('App.svelte — CSR state', () => {
     await waitFor(() => expect(queryByTestId('viewer-state-idle')).not.toBeInTheDocument());
     expect(queryByTestId('viewer-state-loading')).not.toBeInTheDocument();
     expect(queryByTestId('viewer-state-error')).not.toBeInTheDocument();
+  });
+
+  it('shows OpenSSL-like text for a CSR and switches back to standard details', async () => {
+    const { getByRole, getByTestId, queryByTestId, queryByText } = await renderMounted();
+    sendMessage({ type: 'csr', data: sampleCsr() });
+    await waitFor(() => expect(queryByText('Subject')).toBeInTheDocument());
+
+    await fireEvent.click(getByRole('button', { name: 'OpenSSL-like View' }));
+    await waitFor(() => expect(getByTestId('openssl-like-view')).toBeInTheDocument());
+    expect(queryByText('Subject')).not.toBeInTheDocument();
+    expect(getByTestId('openssl-like-view').textContent).toContain('Certificate Request:');
+    expect(getByTestId('openssl-like-view').textContent).toContain('CN=csr.example.com');
+    expect(getByTestId('openssl-like-view').textContent).toContain('Signature Algorithm: SHA256-RSA');
+
+    await fireEvent.click(getByRole('button', { name: 'Standard View' }));
+    await waitFor(() => expect(queryByTestId('openssl-like-view')).not.toBeInTheDocument());
+    expect(queryByText('Subject')).toBeInTheDocument();
   });
 });
 

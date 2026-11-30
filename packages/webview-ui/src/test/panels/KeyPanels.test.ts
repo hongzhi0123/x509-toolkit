@@ -122,6 +122,29 @@ describe('KeyViewer.svelte', () => {
       passphrase: null,
     });
   });
+
+  it('toggles to OpenSSL-like text details and back to standard details', async () => {
+    const { default: KeyViewer } = await import('../../panels/KeyViewer.svelte');
+    const { getByRole, getByTestId, queryByTestId, queryByText } = render(KeyViewer, {
+      props: { initialKeyData: rsaPrivateKeyFixture() },
+    });
+
+    await waitFor(() => expect(getByRole('button', { name: 'OpenSSL-like View' })).toBeInTheDocument());
+    expect(queryByText('Key Overview')).toBeInTheDocument();
+
+    await fireEvent.click(getByRole('button', { name: 'OpenSSL-like View' }));
+    await waitFor(() => expect(getByTestId('openssl-like-view')).toBeInTheDocument());
+    expect(queryByText('Key Overview')).not.toBeInTheDocument();
+
+    const text = getByTestId('openssl-like-view').textContent ?? '';
+    expect(text).toContain('Private-Key: (2048 bit)');
+    expect(text).toContain('publicExponent: 65537 (0x10001)');
+    expect(text).toContain('Key Identifier (SHA-1 of SPKI): AA:BB:CC:DD');
+
+    await fireEvent.click(getByRole('button', { name: 'Standard View' }));
+    await waitFor(() => expect(queryByTestId('openssl-like-view')).not.toBeInTheDocument());
+    expect(queryByText('Key Overview')).toBeInTheDocument();
+  });
 });
 
 describe('KeyGenPanel.svelte', () => {

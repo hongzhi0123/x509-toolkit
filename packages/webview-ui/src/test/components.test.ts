@@ -6,6 +6,7 @@ import HexValue from '../lib/HexValue.svelte';
 import SectionCard from '../lib/SectionCard.svelte';
 import Fingerprints from '../lib/Fingerprints.svelte';
 import InputDialog from '../lib/InputDialog.svelte';
+import OpenSslLikeTextView from '../lib/OpenSslLikeTextView.svelte';
 import type { Validity, Fingerprints as FP } from '../types';
 
 // ---------------------------------------------------------------------------
@@ -310,5 +311,110 @@ describe('InputDialog', () => {
 
     expect(await findByText('Name is required.')).toBeInTheDocument();
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// OpenSslLikeTextView
+// ---------------------------------------------------------------------------
+describe('OpenSslLikeTextView', () => {
+  it('renders a certificate as openssl-style text', () => {
+    const { getByTestId } = render(OpenSslLikeTextView, {
+      props: {
+        cert: {
+          version: 3,
+          serialNumber: '01',
+          subject: { raw: 'CN=cert.example.com', commonName: 'cert.example.com' },
+          issuer: { raw: 'CN=cert.example.com', commonName: 'cert.example.com' },
+          validity: {
+            notBefore: '2024-01-01T00:00:00Z',
+            notAfter: '2030-01-01T00:00:00Z',
+            isExpired: false,
+            daysRemaining: 100,
+          },
+          publicKey: { algorithm: 'RSA', keySize: 2048, spki: 'AA:BB', spkiPem: '-----BEGIN PUBLIC KEY-----\nAA==\n-----END PUBLIC KEY-----' },
+          signature: { algorithm: 'SHA256-RSA', value: 'AA:BB' },
+          extensions: [],
+          fingerprints: { sha1: 'AA:BB', sha256: 'CC:DD' },
+          raw: '-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----',
+          isCA: false,
+          isSelfSigned: true,
+        },
+      },
+    });
+
+    const text = getByTestId('openssl-like-view').textContent ?? '';
+    expect(text).toContain('Certificate:');
+    expect(text).toContain('Subject: CN=cert.example.com');
+    expect(text).toContain('Certificate PEM');
+  });
+
+  it('renders a CSR with subject, public key info and signature algorithm', () => {
+    const { getByTestId } = render(OpenSslLikeTextView, {
+      props: {
+        csr: {
+          subject: { raw: 'CN=csr.example.com', commonName: 'csr.example.com' },
+          publicKey: { algorithm: 'RSA', keySize: 2048, spki: 'AA:BB', spkiPem: '-----BEGIN PUBLIC KEY-----\nAA==\n-----END PUBLIC KEY-----' },
+          signatureAlgorithm: 'SHA256-RSA',
+          extensions: [],
+          raw: '-----BEGIN CERTIFICATE REQUEST-----\nAA==\n-----END CERTIFICATE REQUEST-----',
+        },
+      },
+    });
+
+    const text = getByTestId('openssl-like-view').textContent ?? '';
+    expect(text).toContain('Certificate Request:');
+    expect(text).toContain('Subject: CN=csr.example.com');
+    expect(text).toContain('Subject Public Key Info:');
+    expect(text).toContain('Signature Algorithm: SHA256-RSA');
+    expect(text).toContain('Certificate Request (PKCS#10) PEM');
+  });
+
+  it('renders an RSA private key with modulus and exponent', () => {
+    const { getByTestId } = render(OpenSslLikeTextView, {
+      props: {
+        keyData: {
+          kind: 'private' as const,
+          algorithm: 'RSA',
+          keySize: 2048,
+          keyId: 'AA:BB:CC',
+          modulus: 'C0:FF:EE',
+          publicExponent: '01:00:01',
+          isEncrypted: false,
+          inputFormat: 'pkcs8-pem' as const,
+          spkiPem: '-----BEGIN PUBLIC KEY-----\nAA==\n-----END PUBLIC KEY-----',
+          pkcs8Pem: '-----BEGIN PRIVATE KEY-----\nAA==\n-----END PRIVATE KEY-----',
+        },
+      },
+    });
+
+    const text = getByTestId('openssl-like-view').textContent ?? '';
+    expect(text).toContain('Private-Key: (2048 bit)');
+    expect(text).toContain('modulus:');
+    expect(text).toContain('publicExponent: 65537 (0x10001)');
+    expect(text).toContain('Private Key PEM (PKCS#8)');
+  });
+
+  it('renders a public EC key with pub block and curve', () => {
+    const { getByTestId } = render(OpenSslLikeTextView, {
+      props: {
+        keyData: {
+          kind: 'public' as const,
+          algorithm: 'EC',
+          keySize: 256,
+          namedCurve: 'P-256',
+          keyId: 'AA:BB:CC',
+          isEncrypted: false,
+          inputFormat: 'spki-pem' as const,
+          spkiPem: '-----BEGIN PUBLIC KEY-----\nAA==\n-----END PUBLIC KEY-----',
+        },
+      },
+    });
+
+    const text = getByTestId('openssl-like-view').textContent ?? '';
+    expect(text).toContain('Public-Key: (256 bit)');
+    expect(text).toContain('pub:');
+    expect(text).toContain('ASN1 OID: P-256');
+    expect(text).toContain('Public Key PEM (SPKI)');
   });
 });
