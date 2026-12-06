@@ -29,6 +29,9 @@ import type { CertificateData, CsrData, CertExtension, PublicKeyInfo } from '../
 import { bufToHex, parseDNString } from '../utils/certUtils';
 import { EXT_NAMES, EKU_NAMES, SIG_ALG_NAMES } from '../types/oidMaps';
 import { QcStatementsExtension } from './qcStatements';
+import { parseCertificatePolicies } from './policyParser';
+
+const CERTIFICATE_POLICIES_OID = '2.5.29.32';
 
 // ------------------------------------------------------------------
 // Bootstrap @peculiar/webcrypto as the WebCrypto provider for Node.js
@@ -52,6 +55,10 @@ function parseExtensions(cert: X509Certificate): CertExtension[] {
     };
     try {
       switch (ext.type) {
+        case CERTIFICATE_POLICIES_OID: {
+          item.value = parseCertificatePolicies(ext.rawData);
+          break;
+        }
         case id_ce_subjectAltName: { // SAN
           const san = cert.getExtension(SubjectAlternativeNameExtension);
           if (san) {
@@ -307,6 +314,10 @@ function parseCsrExtensions(csr: Pkcs10CertificateRequest): CertExtension[] {
     };
     try {
       switch (ext.type) {
+        case CERTIFICATE_POLICIES_OID: {
+          item.value = parseCertificatePolicies(ext.rawData);
+          break;
+        }
         case id_ce_subjectAltName: {
           const san = new SubjectAlternativeNameExtension(ext.rawData);
           // eslint-disable-next-line @typescript-eslint/no-explicit-any

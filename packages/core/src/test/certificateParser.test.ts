@@ -1,4 +1,5 @@
 import { parseCertificate, parsePEMChain } from '../parsers/certificateParser';
+import { parseCertificatePolicies } from '../parsers/policyParser';
 import * as x509 from '@peculiar/x509';
 import { Crypto as PeculiarCrypto } from '@peculiar/webcrypto';
 
@@ -16,6 +17,39 @@ let expiredPem: string;
 let leafPem: string;
 let caPem: string;
 let sanPem: string;
+let policyPem: string;
+
+function derTlv(tag: number, value: Uint8Array): Uint8Array {
+  return new Uint8Array([tag, value.length, ...value]);
+}
+
+function derOid(oid: string): Uint8Array {
+  const parts = oid.split('.').map(Number);
+  const encoded = [parts[0] * 40 + parts[1]];
+  for (const part of parts.slice(2)) {
+    const bytes = [part & 0x7f];
+    let value = part >>> 7;
+    while (value > 0) {
+      bytes.unshift((value & 0x7f) | 0x80);
+      value >>>= 7;
+    }
+    encoded.push(...bytes);
+  }
+  return new Uint8Array(encoded);
+}
+
+function policyDer(): Uint8Array {
+  const cpsQualifier = derTlv(0x30, new Uint8Array([
+    ...derTlv(0x06, derOid('1.3.6.1.5.5.7.2.1')),
+    ...derTlv(0x16, new TextEncoder().encode('https://pki.example.test/cps')),
+  ]));
+  const knownPolicy = derTlv(0x30, new Uint8Array([
+    ...derTlv(0x06, derOid('2.5.29.32.0')),
+    ...derTlv(0x30, cpsQualifier),
+  ]));
+  const unknownPolicy = derTlv(0x30, derTlv(0x06, derOid('1.2.3.4.5')));
+  return derTlv(0x30, new Uint8Array([...knownPolicy, ...unknownPolicy]));
+}
 
 beforeAll(async () => {
   // Self-signed EC P-256 certificate — valid until 2035
@@ -105,6 +139,17 @@ beforeAll(async () => {
     ],
   });
   sanPem = sanCert.toString('pem');
+
+  const policyCert = await x509.X509CertificateGenerator.createSelfSigned({
+    serialNumber: '13',
+    name: 'CN=Policy Test',
+    notBefore: new Date('2024-01-01T00:00:00Z'),
+    notAfter: new Date('2035-01-01T00:00:00Z'),
+    keys: sanKeys,
+    signingAlgorithm: EC_ALG,
+    extensions: [new x509.Extension('2.5.29.32', false, policyDer().buffer as ArrayBuffer)],
+  });
+  policyPem = policyCert.toString('pem');
 }, 30_000);
 
 // ---------------------------------------------------------------------------
@@ -258,6 +303,20 @@ describe('parseCertificate — raw output and extensions', () => {
     expect(ekuExt).toBeDefined();
     expect(ekuExt?.value).toContain('TLS Web Server Authentication');
     expect(ekuExt?.value).toContain('TLS Web Client Authentication');
+  });
+
+  it('decodes policy OIDs and CPS qualifiers', async () => {
+    expect(parseCertificatePolicies(policyDer())).toContain('Any Policy (2.5.29.32.0)');
+    const cert = await parseCertificate(policyPem);
+    const policyExt = cert.extensions.find(e => e.oid === '2.5.29.32');
+    expect(policyExt?.value).toContain('Any Policy (2.5.29.32.0)');
+    expect(policyExt?.value).toContain('  CPS: https://pki.example.test/cps');
+    expect(policyExt?.value).toContain('1.2.3.4.5');
+    expect(policyExt?.raw).toBeTruthy();
+  });
+
+  it('rejects malformed policy DER for raw fallback handling', () => {
+    expect(() => parseCertificatePolicies(new Uint8Array([0x30, 0x02, 0x06]))).toThrow();
   });
 });
 

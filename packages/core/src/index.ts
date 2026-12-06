@@ -17,3 +17,4 @@ export * from './parsers/p12Parser';
 export * from './parsers/jksParser';
 export * from './parsers/opensslConfigParser';
 export * from './parsers/qcStatements';
+export * from './parsers/policyParser';
