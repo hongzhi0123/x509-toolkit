@@ -26,8 +26,8 @@ describe('EXT_NAMES', () => {
 
 describe('EKU_NAMES', () => {
   const cases: [string, string][] = [
-    ['1.3.6.1.5.5.7.3.1', 'TLS Server Authentication'],
-    ['1.3.6.1.5.5.7.3.2', 'TLS Client Authentication'],
+    ['1.3.6.1.5.5.7.3.1', 'TLS Web Server Authentication'],
+    ['1.3.6.1.5.5.7.3.2', 'TLS Web Client Authentication'],
     ['1.3.6.1.5.5.7.3.3', 'Code Signing'],
     ['1.3.6.1.5.5.7.3.4', 'Email Protection'],
     ['1.3.6.1.5.5.7.3.8', 'Time Stamping'],

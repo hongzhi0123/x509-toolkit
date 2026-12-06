@@ -425,8 +425,8 @@ describe('generateCertificate', () => {
     expect(ekuExt).toBeDefined();
     expect(ekuExt!.value).toContain('Code Signing');
     expect(ekuExt!.value).toContain('Email Protection');
-    expect(ekuExt!.value).not.toContain('Server Authentication');
-    expect(ekuExt!.value).not.toContain('Client Authentication');
+    expect(ekuExt!.value).not.toContain('TLS Web Server Authentication');
+    expect(ekuExt!.value).not.toContain('TLS Web Client Authentication');
   });
 
   // -- Serial number randomness ----------------------------------------------
@@ -545,8 +545,8 @@ describe('generateCsr', () => {
 
     const ekuExt = findExt(csrData.extensions, OID_EKU);
     expect(ekuExt).toBeDefined();
-    expect(ekuExt!.value).toContain('Server Authentication');
-    expect(ekuExt!.value).toContain('Client Authentication');
+    expect(ekuExt!.value).toContain('TLS Web Server Authentication');
+    expect(ekuExt!.value).toContain('TLS Web Client Authentication');
   });
 
   // -- Uniqueness ------------------------------------------------------------

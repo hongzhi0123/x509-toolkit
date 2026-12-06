@@ -95,6 +95,10 @@ describe('parseDNString', () => {
       .toBe('CN=test, organizationIdentifier=PSDDE-BAFIN-TEST-001, postalCode=12345, jurisdictionCountry=DE');
   });
 
+  it('formats E as emailAddress for display', () => {
+    expect(formatDNForDisplay('CN=test, E=user@example.com')).toBe('CN=test, emailAddress=user@example.com');
+  });
+
   it('parses a fully-specified DN with multiple attributes', () => {
     const dn = parseDNString('CN=My Cert, O=ACME Corp., OU=IT, C=DE, ST=Bavaria, L=Munich');
     expect(dn.commonName).toBe('My Cert');

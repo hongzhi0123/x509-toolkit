@@ -8,7 +8,7 @@
   import ExtensionsList from './ExtensionsList.svelte';
   import HexValue from './HexValue.svelte';
   import Fingerprints from './Fingerprints.svelte';
-  import { formatHexValue, getAvailableFormats, modeBadgeText, nextValueMode } from './valueFormat';
+  import { formatHexValue, formatRsaModulus, getAvailableFormats, modeBadgeText, nextValueMode } from './valueFormat';
   import { formatDNForDisplay } from './dnDisplay';
   import type { ValueMode } from './valueFormat';
 
@@ -128,6 +128,7 @@
 
   $: hexDumpText = hexDump;
 
+  let modulusOpen = false;
   let spkiPemOpen = false;
   let privKeyPemOpen = false;
   let actionsOpen = false;
@@ -147,6 +148,7 @@
   }
 
   $: effectivePrivateKey = cert.privateKey ?? importedPrivateKey;
+  $: modulusDisplay = cert.publicKey.modulus ? formatRsaModulus(cert.publicKey.modulus) : '';
   $: serialAvailableModes = getAvailableFormats(cert.serialNumber);
   $: serialMode = serialAvailableModes.includes(serialMode) ? serialMode : (serialAvailableModes[0] ?? 'hex');
   $: serialDisplayValue = formatHexValue(cert.serialNumber, serialMode) ?? cert.serialNumber;
@@ -372,6 +374,20 @@
       {/if}
       {#if cert.publicKey.namedCurve}
         <FieldRow label="Named Curve" value={cert.publicKey.namedCurve} />
+      {/if}
+      {#if cert.publicKey.modulus}
+        <div class="key-pem-block">
+          <button class="key-pem-toolbar" on:click={() => modulusOpen = !modulusOpen} aria-expanded={modulusOpen}>
+            <span class="key-pem-left">
+              <span class="pem-chevron" style="transform: rotate({modulusOpen ? '270deg' : '90deg'})">›</span>
+              <span class="fh-label">Modulus</span>
+            </span>
+            <button class="copy-btn" on:click|stopPropagation={() => copy(modulusDisplay)} title="Copy modulus">⧉ Copy Hex</button>
+          </button>
+          {#if modulusOpen}
+            <pre class="raw-pem">{modulusDisplay}</pre>
+          {/if}
+        </div>
       {/if}
       <div class="key-pem-block">
         <button class="key-pem-toolbar" on:click={() => spkiPemOpen = !spkiPemOpen} aria-expanded={spkiPemOpen}>

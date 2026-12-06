@@ -60,8 +60,9 @@ export function formatDNForDisplay(dn: string): string {
     '1.3.6.1.4.1.311.60.2.1.2': 'jurisdictionState',
     '1.3.6.1.4.1.311.60.2.1.3': 'jurisdictionCountry',
   };
-  return dn.replace(/(^|[,/])(\s*)([0-9]+(?:\.[0-9]+)+)(?=\s*[=:])/g, (match, boundary, whitespace, oid) => {
+  const formattedOids = dn.replace(/(^|[,/])(\s*)([0-9]+(?:\.[0-9]+)+)(?=\s*[=:])/g, (match, boundary, whitespace, oid) => {
     const name = names[oid];
     return name ? `${boundary}${whitespace}${name}` : match;
   });
+  return formattedOids.replace(/(^|[,/])(\s*)E(?=\s*[=:])/gi, '$1$2emailAddress');
 }

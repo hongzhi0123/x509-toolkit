@@ -17,7 +17,7 @@
   let dnsNames     = '';
   let ipAddresses  = '';
 
-  let keyAlgorithm: KeyAlgorithm = 'RSA-2048';
+  let keyAlgorithm: KeyAlgorithm = 'RSA-4096';
   let validityDays = 365;
   let isCA         = false;
 
@@ -219,7 +219,7 @@
   function clearForm(): void {
     closeFormActions();
     cn = ''; o = ''; ou = ''; c = ''; st = ''; l = ''; email = ''; dnsNames = ''; ipAddresses = '';
-    keyAlgorithm = 'RSA-2048'; validityDays = 365; isCA = false;
+    keyAlgorithm = 'RSA-4096'; validityDays = 365; isCA = false;
     keyUsageDigitalSignature = true; keyUsageKeyEncipherment = true; keyUsageDataEncipherment = false;
     keyUsageKeyCertSign = false; keyUsageCRLSign = false;
     ekuServerAuth = true; ekuClientAuth = true; ekuCodeSigning = false; ekuEmailProtection = false;
@@ -476,8 +476,8 @@
       <label class="field">
         <span>Key Algorithm</span>
         <select data-testid="create-cert-key-algorithm" bind:value={keyAlgorithm}>
-          <option value="RSA-2048">RSA-2048  (recommended)</option>
-          <option value="RSA-4096">RSA-4096  (stronger)</option>
+          <option value="RSA-2048">RSA-2048</option>
+          <option value="RSA-4096">RSA-4096  (recommended)</option>
           <option value="EC-P256">EC P-256  (ECDSA, fast)</option>
           <option value="EC-P384">EC P-384  (ECDSA)</option>
           <option value="EC-P521">EC P-521  (ECDSA, strongest)</option>
@@ -523,11 +523,11 @@
     <div class="checkbox-grid">
       <label class="checkbox-field">
         <input type="checkbox" bind:checked={ekuServerAuth} />
-        TLS Server Authentication
+        TLS Web Server Authentication
       </label>
       <label class="checkbox-field">
         <input type="checkbox" bind:checked={ekuClientAuth} />
-        TLS Client Authentication
+        TLS Web Client Authentication
       </label>
       <label class="checkbox-field">
         <input type="checkbox" bind:checked={ekuCodeSigning} />

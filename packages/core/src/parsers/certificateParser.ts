@@ -167,12 +167,17 @@ async function buildPublicKeyInfo(cert: X509Certificate): Promise<PublicKeyInfo>
   try {
     const cryptoKey = await pubKey.export(cryptoImpl);
     const alg = cryptoKey.algorithm as { name: string; modulusLength?: number; namedCurve?: string };
+    const jwk = alg.name.toUpperCase().includes('RSA')
+      ? await cryptoImpl.subtle.exportKey('jwk', cryptoKey) as JsonWebKey
+      : undefined;
     return {
       algorithm: alg.name,
       keySize: alg.modulusLength,
       namedCurve: alg.namedCurve,
       spki,
       spkiPem,
+      modulus: jwk?.n ? bufToHex(Buffer.from(jwk.n, 'base64url')) : undefined,
+      publicExponent: jwk?.e ? bufToHex(Buffer.from(jwk.e, 'base64url')) : undefined,
     };
   } catch {
     return { algorithm: 'Unknown', spki, spkiPem };
@@ -381,7 +386,18 @@ export async function parseCsr(input: string | Buffer): Promise<CsrData> {
   try {
     const cryptoKey = await pubKey.export(cryptoImpl);
     const alg = cryptoKey.algorithm as { name: string; modulusLength?: number; namedCurve?: string };
-    publicKey = { algorithm: alg.name, keySize: alg.modulusLength, namedCurve: alg.namedCurve, spki, spkiPem };
+    const jwk = alg.name.toUpperCase().includes('RSA')
+      ? await cryptoImpl.subtle.exportKey('jwk', cryptoKey) as JsonWebKey
+      : undefined;
+    publicKey = {
+      algorithm: alg.name,
+      keySize: alg.modulusLength,
+      namedCurve: alg.namedCurve,
+      spki,
+      spkiPem,
+      modulus: jwk?.n ? bufToHex(Buffer.from(jwk.n, 'base64url')) : undefined,
+      publicExponent: jwk?.e ? bufToHex(Buffer.from(jwk.e, 'base64url')) : undefined,
+    };
   } catch { /* use defaults */ }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

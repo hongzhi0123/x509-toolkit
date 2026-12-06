@@ -256,8 +256,8 @@ describe('parseCertificate — raw output and extensions', () => {
     const cert = await parseCertificate(leafPem);
     const ekuExt = cert.extensions.find(e => e.oid === '2.5.29.37');
     expect(ekuExt).toBeDefined();
-    expect(ekuExt?.value).toContain('TLS Server Authentication');
-    expect(ekuExt?.value).toContain('TLS Client Authentication');
+    expect(ekuExt?.value).toContain('TLS Web Server Authentication');
+    expect(ekuExt?.value).toContain('TLS Web Client Authentication');
   });
 });
 

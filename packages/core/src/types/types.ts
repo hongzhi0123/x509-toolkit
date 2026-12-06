@@ -40,6 +40,10 @@ export interface PublicKeyInfo {
   spki: string;
   /** SPKI encoded as PEM (BEGIN PUBLIC KEY) */
   spkiPem: string;
+  /** RSA modulus, formatted as colon-separated uppercase hex bytes */
+  modulus?: string;
+  /** RSA public exponent, formatted as colon-separated uppercase hex bytes */
+  publicExponent?: string;
 }
 
 export interface SignatureInfo {

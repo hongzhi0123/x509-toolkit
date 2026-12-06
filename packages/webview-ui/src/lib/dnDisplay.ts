@@ -17,8 +17,9 @@ const DN_DISPLAY_NAMES: Record<string, string> = {
 };
 
 export function formatDNForDisplay(dn: string): string {
-  return dn.replace(/(^|[,/])(\s*)([0-9]+(?:\.[0-9]+)+)(?=\s*[=:])/g, (match, boundary, whitespace, oid) => {
+  const formattedOids = dn.replace(/(^|[,/])(\s*)([0-9]+(?:\.[0-9]+)+)(?=\s*[=:])/g, (match, boundary, whitespace, oid) => {
     const name = DN_DISPLAY_NAMES[oid];
     return name ? `${boundary}${whitespace}${name}` : match;
   });
+  return formattedOids.replace(/(^|[,/])(\s*)E(?=\s*[=:])/gi, '$1$2emailAddress');
 }

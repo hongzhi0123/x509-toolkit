@@ -332,7 +332,7 @@ describe('OpenSslLikeTextView', () => {
             isExpired: false,
             daysRemaining: 100,
           },
-          publicKey: { algorithm: 'RSA', keySize: 2048, spki: 'AA:BB', spkiPem: '-----BEGIN PUBLIC KEY-----\nAA==\n-----END PUBLIC KEY-----' },
+          publicKey: { algorithm: 'RSA', keySize: 2048, modulus: 'A2:15:B1:F8', publicExponent: '01:00:01', spki: 'AA:BB', spkiPem: '-----BEGIN PUBLIC KEY-----\nAA==\n-----END PUBLIC KEY-----' },
           signature: { algorithm: 'SHA256-RSA', value: 'AA:BB' },
           extensions: [],
           fingerprints: { sha1: 'AA:BB', sha256: 'CC:DD' },
@@ -346,7 +346,43 @@ describe('OpenSslLikeTextView', () => {
     const text = getByTestId('openssl-like-view').textContent ?? '';
     expect(text).toContain('Certificate:');
     expect(text).toContain('Subject: CN=cert.example.com');
+    expect(text).toContain('Modulus:');
+    expect(text).toContain('00:a2:15:b1:f8');
+    expect(text).toContain('Exponent: 65537 (0x10001)');
     expect(text).toContain('Certificate PEM');
+  });
+
+  it('formats SKI and AKI key identifiers as uppercase colon-separated hex', () => {
+    const { getByTestId } = render(OpenSslLikeTextView, {
+      props: {
+        cert: {
+          version: 3,
+          serialNumber: '01',
+          subject: { raw: 'CN=cert.example.com' },
+          issuer: { raw: 'CN=issuer.example.com' },
+          validity: {
+            notBefore: '2024-01-01T00:00:00Z',
+            notAfter: '2030-01-01T00:00:00Z',
+            isExpired: false,
+            daysRemaining: 100,
+          },
+          publicKey: { algorithm: 'RSA', keySize: 2048, spki: 'AA:BB', spkiPem: '-----BEGIN PUBLIC KEY-----\nAA==\n-----END PUBLIC KEY-----' },
+          signature: { algorithm: 'SHA256-RSA', value: 'AA:BB' },
+          extensions: [
+            { oid: '2.5.29.14', name: 'Subject Key Identifier', critical: false, value: 'a215b1f8c965b2ddbafd2ea1e72e1d69539dfc2d', raw: '' },
+            { oid: '2.5.29.35', name: 'Authority Key Identifier', critical: false, value: 'Key ID: a215b1f8c965b2ddbafd2ea1e72e1d69539dfc2d\nSerial: 01', raw: '' },
+          ],
+          fingerprints: { sha1: 'AA:BB', sha256: 'CC:DD' },
+          raw: '-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----',
+          isCA: false,
+          isSelfSigned: false,
+        },
+      },
+    });
+
+    const text = getByTestId('openssl-like-view').textContent ?? '';
+    expect(text).toContain('A2:15:B1:F8:C9:65:B2:DD:BA:FD:2E:A1:E7:2E:1D:69:53:9D:FC:2D');
+    expect(text).toContain('Serial: 01');
   });
 
   it('renders a CSR with subject, public key info and signature algorithm', () => {
