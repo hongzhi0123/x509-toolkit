@@ -327,6 +327,11 @@ function parseCsrExtensions(csr: Pkcs10CertificateRequest): CertExtension[] {
           item.value = eku.usages.map((oid: any) => EKU_NAMES[String(oid)] ?? String(oid)).join('\n');
           break;
         }
+        case id_pe_qcStatements: {
+          const qcExt = new QcStatementsExtension(ext.rawData);
+          item.value = TextConverter.serialize(qcExt.toTextObject());
+          break;
+        }
         default:
           item.value = '(see raw hex)';
       }

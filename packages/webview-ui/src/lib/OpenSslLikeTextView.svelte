@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import type { CertificateData, CsrData, StandaloneKeyData } from '../types';
+  import { formatDNForDisplay } from './dnDisplay';
 
   /** Exactly one of these should be provided. */
   export let cert: CertificateData | undefined = undefined;
@@ -111,11 +112,11 @@
     lines.push('        Serial Number:');
     lines.push(`            ${data.serialNumber}`);
     lines.push(`        Signature Algorithm: ${data.signature.algorithm}`);
-    lines.push(`        Issuer: ${data.issuer.raw}`);
+    lines.push(`        Issuer: ${formatDNForDisplay(data.issuer.raw)}`);
     lines.push('        Validity');
     lines.push(`            Not Before: ${formatDate(data.validity.notBefore)}`);
     lines.push(`            Not After : ${formatDate(data.validity.notAfter)}`);
-    lines.push(`        Subject: ${data.subject.raw}`);
+    lines.push(`        Subject: ${formatDNForDisplay(data.subject.raw)}`);
     lines.push('        Subject Public Key Info:');
     lines.push(`            Public Key Algorithm: ${data.publicKey.algorithm}`);
     if (data.publicKey.keySize) {
@@ -156,7 +157,7 @@
     lines.push('Certificate Request:');
     lines.push('    Data:');
     lines.push('        Version: 1 (0x0)');
-    lines.push(`        Subject: ${data.subject.raw}`);
+    lines.push(`        Subject: ${formatDNForDisplay(data.subject.raw)}`);
     lines.push('        Subject Public Key Info:');
     lines.push(`            Public Key Algorithm: ${data.publicKey.algorithm}`);
     if (data.publicKey.keySize) {

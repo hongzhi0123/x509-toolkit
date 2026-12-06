@@ -83,6 +83,39 @@ describe('CreateCertPanel.svelte', () => {
     expect(msg.params.password).toBe('same-pass');
   });
 
+  it('adds all four PSD2 roles through the QWAC dialog', async () => {
+    const { getByTestId, findByTestId } = await renderMounted();
+
+    await fireEvent.click(getByTestId('create-cert-qwac'));
+    expect(await findByTestId('qwac-nca-name')).toBeInTheDocument();
+    expect(await findByTestId('qwac-role-accountServicing')).toBeChecked();
+    expect(await findByTestId('qwac-role-paymentInitiation')).toBeChecked();
+    expect(await findByTestId('qwac-role-accountInformation')).toBeChecked();
+    expect(await findByTestId('qwac-role-cardBasedPayment')).toBeChecked();
+
+    await fireEvent.change(getByTestId('qwac-nca-name'), {
+      target: { value: 'Autorite de controle prudentiel et de resolution (ACPR)' },
+    });
+    expect(getByTestId('qwac-nca-prefix')).toHaveTextContent('PSDFR-ACPR-');
+    await setValue(getByTestId('qwac-nca-id'), '12345');
+    await fireEvent.click(getByTestId('qwac-save'));
+    expect(getByTestId('create-cert-qwac')).toHaveTextContent('QWAC / PSD2 Profile');
+    expect(getByTestId('create-cert-qwac'))
+      .toHaveAttribute('title', 'Configured: TEST Autorite de controle prudentiel et de resolution (ACPR)');
+    expect(getByTestId('create-cert-qwac-status')).toHaveTextContent('QWAC / PSD2 profile configured');
+    expect(getByTestId('create-cert-qwac-status')).toHaveTextContent('TEST Autorite de controle prudentiel et de resolution (ACPR)');
+    expect(getByTestId('create-cert-qwac-status')).toHaveTextContent('Roles: PSP_AS, PSP_PI, PSP_AI, PSP_IC');
+
+    await fireEvent.click(getByTestId('create-cert-qwac-edit'));
+    expect(await findByTestId('qwac-nca-name')).toHaveValue('Autorite de controle prudentiel et de resolution (ACPR)');
+    await fireEvent.click(getByTestId('qwac-cancel'));
+
+    await fireEvent.click(getByTestId('create-cert-qwac-remove'));
+    expect(() => getByTestId('create-cert-qwac-status')).toThrow();
+    expect(getByTestId('create-cert-qwac'))
+      .toHaveAttribute('title', 'Configure an optional PSD2 qualified certificate profile');
+  });
+
   it('requires CA cert in ca-signed mode and posts picker actions', async () => {
     const { getByTestId, findByText } = await renderMounted();
 

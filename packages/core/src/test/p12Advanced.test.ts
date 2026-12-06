@@ -10,6 +10,7 @@ jest.setTimeout(120_000);
 const OID_KEY_USAGE = '2.5.29.15';
 const OID_EKU       = '2.5.29.37';
 const OID_SAN       = '2.5.29.17';
+const OID_QC_STATEMENTS = '1.3.6.1.5.5.7.1.3';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -220,6 +221,37 @@ describe('generateCertificate', () => {
       expect(ekuExt!.value).toContain('Server Authentication');
       expect(ekuExt!.value).toContain('Client Authentication');
     });
+  });
+
+  it('includes all configured PSD2 roles in a QWAC profile', async () => {
+    const p12 = await generateCertificate(makeParams({
+      cn: 'qwac-test',
+      password: 'pw',
+      qwac: {
+        enabled: true,
+        ncaName: 'Test Financial Authority',
+        ncaId: 'DE-BAFIN-TEST-001',
+        roles: {
+          accountServicing: true,
+          paymentInitiation: true,
+          accountInformation: true,
+          cardBasedPayment: true,
+        },
+      },
+    }));
+    const [cert] = await parseP12(p12, 'pw');
+    const qcExt = findExt(cert.extensions, OID_QC_STATEMENTS);
+
+    expect(qcExt).toBeDefined();
+    expect(cert.subject.organizationIdentifier).toBe('PSDDE-BAFIN-TEST-001');
+    expect(qcExt!.value).toContain('PSP_AS');
+    expect(qcExt!.value).toContain('PSP_PI');
+    expect(qcExt!.value).toContain('PSP_AI');
+    expect(qcExt!.value).toContain('PSP_IC');
+    expect(qcExt!.value).toContain('Test Financial Authority');
+    expect(qcExt!.value).toContain('TEST Test Financial Authority (DE-BAFIN)');
+    expect(qcExt!.value).not.toContain('DE-BAFIN-TEST-001');
+    expect(qcExt!.value).toContain('Website Authentication');
   });
 
   it('generates RSA-4096 certificates', async () => {

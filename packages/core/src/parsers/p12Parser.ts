@@ -2,9 +2,13 @@ import * as crypto from 'crypto';
 import * as forge from 'node-forge';
 import { Crypto as PeculiarCrypto } from '@peculiar/webcrypto';
 import * as x509 from '@peculiar/x509';
+import { AsnConvert } from '@peculiar/asn1-schema';
+import { QCStatement, QCStatements, id_pe_qcStatements } from '@peculiar/asn1-x509-qualified';
+import { id_etsi_qcs_qcCompliance, id_etsi_qcs_qcType, id_etsi_qct_web, QcType } from '@peculiar/asn1-x509-qualified-etsi';
 import { parseCertificate } from './certificateParser';
 import { bufToHex } from '../utils/certUtils';
-import type { CertificateData, CertCreateParams, PrivateKeyInfo } from '../types/types';
+import { id_etsi_psd2, RoleOfPSP, RolesOfPSP, QcEuPSD2 } from '../types/qcEuPsd2';
+import type { CertificateData, CertCreateParams, PrivateKeyInfo, QwacConfig } from '../types/types';
 
 // Use @peculiar/webcrypto which delegates to Node.js crypto under the hood
 const webcrypto = new PeculiarCrypto();
@@ -413,6 +417,61 @@ function getAlgSpec(algo: CertCreateParams['keyAlgorithm']): AlgSpec {
   }
 }
 
+/** Build the ETSI organizationIdentifier value used for PSD2 authorization. */
+function buildAuthorizationIdentifier(config: QwacConfig): string | undefined {
+  const ncaId = config.ncaId.trim();
+  if (!ncaId) return undefined;
+  if (/^PSD[A-Z]{2}-/i.test(ncaId)) return ncaId.toUpperCase();
+
+  const parts = ncaId.split('-').map(part => part.trim()).filter(Boolean);
+  if (parts.length < 3 || !/^[A-Z]{2}$/i.test(parts[0])) return undefined;
+  return `PSD${parts[0].toUpperCase()}-${parts.slice(1).join('-').toUpperCase()}`;
+}
+
+function buildQwacExtension(config: QwacConfig): x509.Extension | undefined {
+  if (!config.enabled) return undefined;
+
+  const roleOids = [
+    ['accountServicing', '0.4.0.19495.1.1', 'PSP_AS'],
+    ['paymentInitiation', '0.4.0.19495.1.2', 'PSP_PI'],
+    ['accountInformation', '0.4.0.19495.1.3', 'PSP_AI'],
+    ['cardBasedPayment', '0.4.0.19495.1.4', 'PSP_IC'],
+  ] as const;
+  const roles = roleOids
+    .filter(([key]) => config.roles[key])
+    .map(([, oid, name]) => {
+      const role = new RoleOfPSP();
+      role.roleOfPspOid = oid;
+      role.roleOfPspName = name;
+      return role;
+    });
+
+  const psd2 = new QcEuPSD2();
+  psd2.rolesOfPSP = new RolesOfPSP(roles);
+  psd2.nCAName = /^TEST\s+/i.test(config.ncaName) ? config.ncaName : `TEST ${config.ncaName}`;
+  psd2.nCAId = config.ncaId;
+
+  const statements = new QCStatements();
+  const compliance = new QCStatement();
+  compliance.statementId = id_etsi_qcs_qcCompliance;
+  const qcType = new QcType([id_etsi_qct_web]);
+  const web = new QCStatement();
+  web.statementId = id_etsi_qcs_qcType;
+  web.statementInfo = AsnConvert.serialize(qcType);
+  const psd2Statement = new QCStatement();
+  psd2Statement.statementId = id_etsi_psd2;
+  psd2Statement.statementInfo = AsnConvert.serialize(psd2);
+  statements.push(compliance, web, psd2Statement);
+
+  return new x509.Extension(id_pe_qcStatements, false, AsnConvert.serialize(statements));
+}
+
+function addQwacSubjectAttribute(dnParts: string[], config: QwacConfig | undefined): void {
+  if (!config?.enabled) return;
+  const authorizationIdentifier = buildAuthorizationIdentifier(config);
+  if (authorizationIdentifier) dnParts.push(`2.5.4.97=${authorizationIdentifier}`);
+}
+
 /**
  * Detect the signing algorithm from a PEM/DER private key for CA-signing use.
  * Returns the CryptoKey and the algorithm that should be used to sign with it.
@@ -593,6 +652,7 @@ export async function generateCertificate(
   if (params.st)    dnParts.push(`ST=${params.st}`);
   if (params.l)     dnParts.push(`L=${params.l}`);
   if (params.email) dnParts.push(`E=${params.email}`);
+  addQwacSubjectAttribute(dnParts, params.qwac);
   const subjectStr = dnParts.join(', ');
 
   // Determine issuer and signing configuration
@@ -668,6 +728,8 @@ export async function generateCertificate(
       await x509.AuthorityKeyIdentifierExtension.create(issuerPublicKey, false, webcrypto),
     );
   }
+  const qwacExtension = params.qwac ? buildQwacExtension(params.qwac) : undefined;
+  if (qwacExtension) extensions.push(qwacExtension);
 
   // Generate the certificate
   const cert = await x509.X509CertificateGenerator.create({
@@ -717,6 +779,7 @@ export async function generateCsr(
   if (params.st)    dnParts.push(`ST=${params.st}`);
   if (params.l)     dnParts.push(`L=${params.l}`);
   if (params.email) dnParts.push(`E=${params.email}`);
+  addQwacSubjectAttribute(dnParts, params.qwac);
   const subjectStr = dnParts.join(', ');
 
   // Build requested extensions
@@ -753,6 +816,8 @@ export async function generateCsr(
   if (ekuOids.length > 0) {
     extensions.push(new x509.ExtendedKeyUsageExtension(ekuOids));
   }
+  const qwacExtension = params.qwac ? buildQwacExtension(params.qwac) : undefined;
+  if (qwacExtension) extensions.push(qwacExtension);
 
   const csr = await x509.Pkcs10CertificateRequestGenerator.create({
     name: subjectStr,
