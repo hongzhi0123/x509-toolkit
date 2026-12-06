@@ -69,6 +69,7 @@ function sampleCsrData(): CsrData {
       spki: '00:11:22:33',
       spkiPem: '-----BEGIN PUBLIC KEY-----\nMIIB...',
     },
+    signature: { algorithm: 'SHA256-RSA', value: '01:02:03' },
     signatureAlgorithm: 'SHA256-RSA',
     extensions: [],
     raw: '-----BEGIN CERTIFICATE REQUEST-----\nMIIC...',

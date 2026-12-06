@@ -54,6 +54,16 @@ export function formatRsaModulus(value: string): string {
   return opensslValue.toLowerCase();
 }
 
+/** Wrap colon-separated hex bytes at the same width used by OpenSSL-style output. */
+export function formatHexLines(value: string, bytesPerLine = 15): string {
+  const bytes = value.split(':').filter(Boolean);
+  const lines: string[] = [];
+  for (let i = 0; i < bytes.length; i += bytesPerLine) {
+    lines.push(bytes.slice(i, i + bytesPerLine).join(':'));
+  }
+  return lines.join('\n');
+}
+
 export function getAvailableFormats(value: string): ValueMode[] {
   const available: ValueMode[] = [];
   if (formatHexValue(value, 'hex')) available.push('hex');

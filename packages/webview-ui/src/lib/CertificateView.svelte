@@ -1,15 +1,20 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import type { CertificateData, DistinguishedName, PrivateKeyInfo } from '../types';
+  import X509ViewShell from './X509ViewShell.svelte';
   import SectionCard from './SectionCard.svelte';
   import FieldRow from './FieldRow.svelte';
+  import DistinguishedNameSection from './DistinguishedNameSection.svelte';
+  import PublicKeySection from './PublicKeySection.svelte';
+  import RawPemDisplay from './RawPemDisplay.svelte';
+  import SummaryBar from './SummaryBar.svelte';
+  import KeyDivider from './KeyDivider.svelte';
   import ValidityIndicator from './ValidityIndicator.svelte';
   import OpenSslLikeTextView from './OpenSslLikeTextView.svelte';
   import ExtensionsList from './ExtensionsList.svelte';
-  import HexValue from './HexValue.svelte';
+  import SignatureSection from './SignatureSection.svelte';
   import Fingerprints from './Fingerprints.svelte';
-  import { formatHexValue, formatRsaModulus, getAvailableFormats, modeBadgeText, nextValueMode } from './valueFormat';
-  import { formatDNForDisplay } from './dnDisplay';
+  import { formatHexValue, getAvailableFormats, modeBadgeText, nextValueMode } from './valueFormat';
   import type { ValueMode } from './valueFormat';
 
   export let cert: CertificateData;
@@ -39,14 +44,6 @@
     const cn = cert.subject.commonName ?? cert.issuer.commonName ?? 'certificate';
     const safeName = cn.replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 64);
     dispatch('convertOutput', { pem: cert.raw, suggestedName: safeName, output, destination });
-  }
-
-  function toggleOpenSslLikeMode(): void {
-    detailMode = detailMode === 'standard' ? 'openssl-like' : 'standard';
-  }
-
-  function backToStandardMode(): void {
-    detailMode = 'standard';
   }
 
   function openAsTextEditor(): void {
@@ -84,10 +81,10 @@
       .replace(/^./, c => c.toUpperCase());
   }
 
-  function dnFields(dn: DistinguishedName): [string, string][] {
+  function dnFields(dn: DistinguishedName): { label: string; value: string }[] {
     return (Object.entries(dn) as [string, string][])
       .filter(([key, value]) => key !== 'raw' && value)
-      .map(([key, value]) => [camelToLabel(key), value]);
+      .map(([key, value]) => ({ label: camelToLabel(key), value }));
   }
 
   function validityStatus(v: { isExpired: boolean; daysRemaining: number }): string {
@@ -128,12 +125,9 @@
 
   $: hexDumpText = hexDump;
 
-  let modulusOpen = false;
-  let spkiPemOpen = false;
   let privKeyPemOpen = false;
   let actionsOpen = false;
   let serialMode: ValueMode = 'hex';
-  let detailMode: 'standard' | 'openssl-like' = 'standard';
 
   function toggleActions() { actionsOpen = !actionsOpen; }
   function closeActions() { actionsOpen = false; }
@@ -148,20 +142,31 @@
   }
 
   $: effectivePrivateKey = cert.privateKey ?? importedPrivateKey;
-  $: modulusDisplay = cert.publicKey.modulus ? formatRsaModulus(cert.publicKey.modulus) : '';
   $: serialAvailableModes = getAvailableFormats(cert.serialNumber);
   $: serialMode = serialAvailableModes.includes(serialMode) ? serialMode : (serialAvailableModes[0] ?? 'hex');
   $: serialDisplayValue = formatHexValue(cert.serialNumber, serialMode) ?? cert.serialNumber;
+  $: summaryMetrics = [
+    { label: 'Signature', value: cert.signature.algorithm },
+    ...(cert.publicKey.keySize ? [{ label: 'Key Size', value: `${cert.publicKey.keySize} bits` }] : []),
+    ...(cert.publicKey.namedCurve ? [{ label: 'Curve', value: cert.publicKey.namedCurve }] : []),
+    ...(cert.subject.organization ? [{ label: 'Organization', value: cert.subject.organization }] : []),
+    ...(cert.subject.country ? [{ label: 'Country', value: cert.subject.country }] : []),
+    {
+      label: 'Extensions',
+      value: `${cert.extensions.length}${cert.extensions.filter(e => e.critical).length > 0 ? ` (${cert.extensions.filter(e => e.critical).length} critical)` : ''}`,
+    },
+  ];
 </script>
 
 <div class="cert-view">
-
-  <!-- ── Sticky top: header + summary bar ── -->
-  <div class="sticky-top" style="top: {topOffset}px">
-
-  <!-- ── Hero header ── -->
-  <header class="cert-header">
-    <div class="cert-header-left">
+  <X509ViewShell
+    {topOffset}
+    resetKey={cert}
+    {showTextEditorButton}
+    standardViewTitle="Back to standard certificate details"
+    on:openAsTextEditor={openAsTextEditor}
+  >
+    <div slot="header-left" class="cert-header-left">
       <div class="cert-icon">🔏</div>
       <div class="cert-title">
         <h1 class="cert-cn">{cert.subject.commonName ?? cert.subject.raw}</h1>
@@ -192,15 +197,7 @@
         </div>
       </div>
     </div>
-    <div class="cert-header-right">
-      <button class="header-action-btn" on:click={toggleOpenSslLikeMode} title={detailMode === 'standard' ? 'Show OpenSSL-like text details' : 'Back to standard certificate details'}>
-        {detailMode === 'standard' ? 'OpenSSL-like View' : 'Standard View'}
-      </button>
-      {#if showTextEditorButton}
-        <button class="header-action-btn" on:click={openAsTextEditor} title="Reopen this file in the text editor">
-          Open with Text Editor
-        </button>
-      {/if}
+    <div slot="header-actions">
       <div class="actions-menu" use:clickOutside={closeActions}>
         <button class="actions-trigger" on:click={toggleActions} aria-haspopup="true" aria-expanded={actionsOpen}>
           Actions <span class="actions-chevron" class:open={actionsOpen}>▾</span>
@@ -279,70 +276,32 @@
         {/if}
       </div>
     </div>
-  </header>
 
   <!-- ── Quick-look summary bar ── -->
-  <div class="summary-bar">
-    <div class="sum-item">
-      <span class="sum-lbl">Algorithm</span>
-      <span class="sum-val">{cert.publicKey.algorithm}</span>
-    </div>
-    {#if cert.publicKey.keySize}
-      <div class="sum-item">
-        <span class="sum-lbl">Key Size</span>
-        <span class="sum-val">{cert.publicKey.keySize} bits</span>
-      </div>
-    {/if}
-    {#if cert.publicKey.namedCurve}
-      <div class="sum-item">
-        <span class="sum-lbl">Curve</span>
-        <span class="sum-val">{cert.publicKey.namedCurve}</span>
-      </div>
-    {/if}
-    {#if cert.subject.organization}
-      <div class="sum-item">
-        <span class="sum-lbl">Organization</span>
-        <span class="sum-val">{cert.subject.organization}</span>
-      </div>
-    {/if}
-    {#if cert.subject.country}
-      <div class="sum-item">
-        <span class="sum-lbl">Country</span>
-        <span class="sum-val">{cert.subject.country}</span>
-      </div>
-    {/if}
-    <div class="sum-item">
-      <span class="sum-lbl">Extensions</span>
-      <span class="sum-val">
-        {cert.extensions.length}
-        {cert.extensions.filter(e => e.critical).length > 0
-          ? `(${cert.extensions.filter(e => e.critical).length} critical)`
-          : ''}
-      </span>
-    </div>
+  <div slot="summary">
+    <SummaryBar metrics={summaryMetrics} />
   </div>
 
-  </div><!-- /.sticky-top -->
-
   <!-- ── Sections ── -->
-  <div class="sections">
-    {#if detailMode === 'standard'}
+  <div slot="standard">
 
     <!-- Subject -->
-    <SectionCard title="Subject" icon="👤">
-      {#each subjectRows as [label, value]}
-        <FieldRow {label} {value} copyable on:copy={() => copy(value)} />
-      {/each}
-      <FieldRow label="Full DN" value={formatDNForDisplay(cert.subject.raw)} copyable mono on:copy={() => copy(cert.subject.raw)} />
-    </SectionCard>
+    <DistinguishedNameSection
+      title="Subject"
+      icon="👤"
+      fields={subjectRows}
+      rawDn={cert.subject.raw}
+      on:copy={(e) => copy(e.detail)}
+    />
 
     <!-- Issuer -->
-    <SectionCard title="Issuer" icon="🏛️">
-      {#each issuerRows as [label, value]}
-        <FieldRow {label} {value} copyable on:copy={() => copy(value)} />
-      {/each}
-      <FieldRow label="Full DN" value={formatDNForDisplay(cert.issuer.raw)} copyable mono on:copy={() => copy(cert.issuer.raw)} />
-    </SectionCard>
+    <DistinguishedNameSection
+      title="Issuer"
+      icon="🏛️"
+      fields={issuerRows}
+      rawDn={cert.issuer.raw}
+      on:copy={(e) => copy(e.detail)}
+    />
 
     <!-- Validity -->
     <SectionCard title="Validity" icon="📅">
@@ -368,54 +327,23 @@
 
     <!-- Public Key -->
     <SectionCard title="Public Key" icon="🔑">
-      <FieldRow label="Algorithm" value={cert.publicKey.algorithm} />
-      {#if cert.publicKey.keySize}
-        <FieldRow label="Key Size"    value="{cert.publicKey.keySize} bits" />
-      {/if}
-      {#if cert.publicKey.namedCurve}
-        <FieldRow label="Named Curve" value={cert.publicKey.namedCurve} />
-      {/if}
-      {#if cert.publicKey.modulus}
-        <div class="key-pem-block">
-          <button class="key-pem-toolbar" on:click={() => modulusOpen = !modulusOpen} aria-expanded={modulusOpen}>
-            <span class="key-pem-left">
-              <span class="pem-chevron" style="transform: rotate({modulusOpen ? '270deg' : '90deg'})">›</span>
-              <span class="fh-label">Modulus</span>
-            </span>
-            <button class="copy-btn" on:click|stopPropagation={() => copy(modulusDisplay)} title="Copy modulus">⧉ Copy Hex</button>
-          </button>
-          {#if modulusOpen}
-            <pre class="raw-pem">{modulusDisplay}</pre>
+      <PublicKeySection
+        publicKey={{
+          algorithm: cert.publicKey.algorithm,
+          keySize: cert.publicKey.keySize,
+          namedCurve: cert.publicKey.namedCurve,
+          modulus: cert.publicKey.modulus,
+          spki: cert.publicKey.spki,
+          spkiPem: cert.publicKey.spkiPem,
+        }}
+        on:copy={(e) => copy(e.detail)}
+      >
+        <svelte:fragment slot="spki-actions">
+          {#if !effectivePrivateKey}
+            <button class="copy-btn import-key-btn" on:click|stopPropagation={() => dispatch('importPrivateKey', { certIndex, spkiPem: cert.publicKey.spkiPem })} title="Import matching private key">🔑 Import Key</button>
           {/if}
-        </div>
-      {/if}
-      <div class="key-pem-block">
-        <button class="key-pem-toolbar" on:click={() => spkiPemOpen = !spkiPemOpen} aria-expanded={spkiPemOpen}>
-          <span class="key-pem-left">
-            <span class="pem-chevron" style="transform: rotate({spkiPemOpen ? '270deg' : '90deg'})">›</span>
-            <span class="fh-label">SPKI (Public Key)</span>
-          </span>
-          <div class="key-btn-row">
-            {#if !effectivePrivateKey}
-              <button class="copy-btn import-key-btn" on:click|stopPropagation={() => dispatch('importPrivateKey', { certIndex, spkiPem: cert.publicKey.spkiPem })} title="Import matching private key">🔑 Import Key</button>
-            {/if}
-            <button class="copy-btn" on:click|stopPropagation={() => copy(cert.publicKey.spki)} title="Copy SPKI as hex">⧉ Copy Hex</button>
-            <button class="copy-btn" on:click|stopPropagation={() => copy(cert.publicKey.spkiPem)} title="Copy SPKI as PEM">⧉ Copy PEM</button>
-          </div>
-        </button>
-        {#if spkiPemOpen}
-          <pre class="raw-pem">{cert.publicKey.spkiPem}</pre>
-        {/if}
-      </div>
-    </SectionCard>
-
-    <!-- Signature -->
-    <SectionCard title="Signature" icon="✍️">
-      <FieldRow label="Algorithm" value={cert.signature.algorithm} />
-      <div class="field-hex">
-        <span class="fh-label">Signature Value</span>
-        <HexValue value={cert.signature.value} on:copy={() => copy(cert.signature.value)} />
-      </div>
+        </svelte:fragment>
+      </PublicKeySection>
     </SectionCard>
 
     <!-- Extensions -->
@@ -430,6 +358,11 @@
       </SectionCard>
     {/if}
 
+    <!-- Signature -->
+    <SectionCard title="Signature" icon="✍️">
+      <SignatureSection signature={cert.signature} on:copy={(e) => copy(e.detail)} />
+    </SectionCard>
+
     <!-- Fingerprints -->
     <SectionCard title="Fingerprints" icon="🔎">
       <Fingerprints fingerprints={cert.fingerprints} on:copy={(e) => copy(e.detail)} />
@@ -437,12 +370,11 @@
 
     <!-- Raw PEM -->
     <SectionCard title="Raw Certificate (PEM)" icon="📄" collapsed={true}>
-      <div class="raw-pem-wrap">
-        <button class="copy-btn raw-copy-btn" on:click={() => copy(cert.raw)} title="Copy PEM">
+      <RawPemDisplay pem={cert.raw}>
+        <button slot="actions" class="copy-btn raw-copy-btn" on:click={() => copy(cert.raw)} title="Copy PEM">
           ⧉
         </button>
-        <pre class="raw-pem">{cert.raw}</pre>
-      </div>
+      </RawPemDisplay>
     </SectionCard>
 
     <!-- Binary DER hex dump -->
@@ -457,9 +389,7 @@
 
     <!-- Private Key (separate artifact — shown after certificate sections) -->
     {#if effectivePrivateKey}
-      <div class="key-divider">
-        <span class="key-divider-label">🗝️ Private Key</span>
-      </div>
+      <KeyDivider />
       <SectionCard title="Private Key" icon="🗝️" variant="key">
         {#if importKeyError}
           <div class="key-import-error">⚠️ {importKeyError}</div>
@@ -488,76 +418,26 @@
         </div>
       </SectionCard>
     {:else if importKeyError}
-      <div class="key-divider">
-        <span class="key-divider-label">🗝️ Private Key</span>
-      </div>
+      <KeyDivider />
       <SectionCard title="Private Key" icon="🗝️" variant="key">
         <div class="key-import-error">⚠️ {importKeyError}</div>
       </SectionCard>
     {/if}
-    {:else}
+  </div>
+  <div slot="alternate" let:backToStandardMode>
       <OpenSslLikeTextView
         {cert}
         on:copy={(e) => copy(e.detail)}
         on:back={backToStandardMode}
       />
-    {/if}
-
   </div>
+  </X509ViewShell>
 </div>
 
 <style>
   .cert-view {
     display: flex;
     flex-direction: column;
-  }
-
-  /* ── Sticky header wrapper ── */
-  .sticky-top {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    background: var(--vscode-sideBar-background, #181825);
-  }
-
-  /* ── Header ── */
-  .cert-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 1.1rem 1.4rem 0.9rem;
-    background: var(--vscode-sideBar-background, #181825);
-    border-bottom: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.1));
-    flex-wrap: wrap;
-  }
-
-  .cert-header-right {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.6rem;
-    flex-shrink: 0;
-  }
-
-  .header-action-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.28rem 0.7rem;
-    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 18%, var(--vscode-editor-background, #1e1e1e));
-    color: var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground));
-    border: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.15));
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 0.75rem;
-    font-family: var(--vscode-font-family);
-    white-space: nowrap;
-    transition: background 0.12s, border-color 0.12s;
-  }
-
-  .header-action-btn:hover {
-    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 30%, var(--vscode-editor-background, #1e1e1e));
-    border-color: var(--vscode-focusBorder, rgba(255,255,255,0.3));
   }
 
   /* ── Actions dropdown ── */
@@ -725,44 +605,6 @@
     border: 1px solid rgba(250,179,135,0.28);
   }
 
-  /* ── Summary bar ── */
-  .summary-bar {
-    display: flex;
-    flex-wrap: wrap;
-    background: var(--vscode-sideBar-background, #181825);
-    border-bottom: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.07));
-  }
-
-  .sum-item {
-    display: flex;
-    flex-direction: column;
-    padding: 0.55rem 1.1rem;
-    border-right: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.07));
-    min-width: 90px;
-  }
-
-  .sum-lbl {
-    font-size: 0.65rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--vscode-descriptionForeground, #888);
-    font-weight: 600;
-  }
-
-  .sum-val {
-    font-size: 0.82rem;
-    color: var(--vscode-editor-foreground);
-    font-weight: 500;
-  }
-
-  /* ── Sections ── */
-  .sections {
-    padding: 0.9rem 1.1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-  }
-
   .field-row {
     display: grid;
     grid-template-columns: 155px 1fr auto;
@@ -805,22 +647,6 @@
   .serial-toggle-btn {
     padding-left: 0.42rem;
     padding-right: 0.42rem;
-  }
-
-  /* ── Hex field label ── */
-  .field-hex {
-    padding: 0.3rem 0.7rem 0.55rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.28rem;
-  }
-
-  .fh-label {
-    font-size: 0.68rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--vscode-descriptionForeground, #888);
-    font-weight: 600;
   }
 
   /* ── Key PEM block (public + private) ── */
@@ -916,31 +742,6 @@
     border: 1px solid var(--vscode-input-border, rgba(255,255,255,0.09));
     overflow-x: auto;
     line-height: 1.6;
-  }
-
-  /* ── Key divider (separates private key from cert sections) ── */
-  .key-divider {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-top: 0.3rem;
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
-  .key-divider::before,
-  .key-divider::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 35%, transparent);
-  }
-
-  .key-divider-label {
-    color: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 85%, var(--vscode-descriptionForeground, #888));
-    flex-shrink: 0;
   }
 
 </style>

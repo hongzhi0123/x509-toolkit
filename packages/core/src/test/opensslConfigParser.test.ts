@@ -327,6 +327,7 @@ describe('mapX509ToOpenSslConfig', () => {
         spki: 'AA:BB',
         spkiPem: '-----BEGIN PUBLIC KEY-----\nX\n-----END PUBLIC KEY-----\n',
       },
+      signature: { algorithm: 'ecdsa-with-SHA256', value: '01:02:03' },
       signatureAlgorithm: 'ecdsa-with-SHA256',
       extensions: [
         { oid: '2.5.29.19', name: 'Basic Constraints', critical: true, value: 'CA: true', raw: '00' },

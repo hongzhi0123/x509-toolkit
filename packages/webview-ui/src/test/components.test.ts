@@ -2,6 +2,12 @@ import { render, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, vi } from 'vitest';
 import ValidityIndicator from '../lib/ValidityIndicator.svelte';
 import FieldRow from '../lib/FieldRow.svelte';
+import DistinguishedNameSection from '../lib/DistinguishedNameSection.svelte';
+import PublicKeySection from '../lib/PublicKeySection.svelte';
+import RawPemDisplay from '../lib/RawPemDisplay.svelte';
+import RawPemDisplayHost from './fixtures/RawPemDisplayHost.svelte';
+import SummaryBar from '../lib/SummaryBar.svelte';
+import KeyDivider from '../lib/KeyDivider.svelte';
 import HexValue from '../lib/HexValue.svelte';
 import SectionCard from '../lib/SectionCard.svelte';
 import Fingerprints from '../lib/Fingerprints.svelte';
@@ -111,6 +117,174 @@ describe('FieldRow', () => {
       props: { label: 'L', value: 'v', mono: true },
     });
     expect(container.querySelector('.fv.mono')).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DistinguishedNameSection
+// ---------------------------------------------------------------------------
+describe('DistinguishedNameSection', () => {
+  it('renders fields and a formatted raw DN', () => {
+    const { getByText } = render(DistinguishedNameSection, {
+      props: {
+        title: 'Subject',
+        icon: '👤',
+        fields: [{ label: 'Common Name', value: 'example.com' }],
+        rawDn: '2.5.4.3=example.com,O=Example',
+      },
+    });
+
+    expect(getByText('Subject')).toBeInTheDocument();
+    expect(getByText('Common Name')).toBeInTheDocument();
+    expect(getByText('example.com')).toBeInTheDocument();
+    expect(getByText('commonName=example.com,O=Example')).toBeInTheDocument();
+  });
+
+  it('forwards the original field and raw DN values from copy events', async () => {
+    const { getAllByTitle, component } = render(DistinguishedNameSection, {
+      props: {
+        fields: [{ label: 'Common Name', value: 'example.com' }],
+        rawDn: '2.5.4.3=example.com',
+      },
+    });
+    const handler = vi.fn();
+    component.$on('copy', handler);
+
+    await fireEvent.click(getAllByTitle('Copy')[0]);
+    expect(handler.mock.calls[0][0].detail).toBe('example.com');
+
+    await fireEvent.click(getAllByTitle('Copy')[1]);
+    expect(handler.mock.calls[1][0].detail).toBe('2.5.4.3=example.com');
+  });
+
+  it('omits optional fields and supports a custom raw DN label', () => {
+    const { queryByText, getByText } = render(DistinguishedNameSection, {
+      props: {
+        fields: [{ label: 'Organization', value: 'Example' }],
+        rawDn: 'CN=example.com',
+        rawDnLabel: 'DN (raw)',
+      },
+    });
+
+    expect(queryByText('Common Name')).not.toBeInTheDocument();
+    expect(getByText('DN (raw)')).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// PublicKeySection
+// ---------------------------------------------------------------------------
+describe('PublicKeySection', () => {
+  it('renders the common public-key fields and expandable modulus', async () => {
+    const { getByText, getByTitle, queryByText } = render(PublicKeySection, {
+      props: {
+        publicKey: {
+          algorithm: 'RSA',
+          keySize: 2048,
+          namedCurve: undefined,
+          modulus: 'C0FFEE',
+          spki: '',
+          spkiPem: '',
+        },
+      },
+    });
+
+    expect(getByText('Algorithm')).toBeInTheDocument();
+    expect(getByText('RSA')).toBeInTheDocument();
+    expect(getByText('2048 bits')).toBeInTheDocument();
+    expect(getByText('Modulus')).toBeInTheDocument();
+    expect(getByTitle('Copy modulus')).toBeInTheDocument();
+    expect(queryByText('00:c0:ff:ee')).not.toBeInTheDocument();
+    await fireEvent.click(getByText('Modulus'));
+    expect(getByText('00:c0:ff:ee')).toBeVisible();
+  });
+
+  it('omits optional fields and forwards copy events', async () => {
+    const { queryByText } = render(PublicKeySection, {
+      props: {
+        publicKey: {
+          algorithm: 'EC',
+          spki: '',
+          spkiPem: '',
+        },
+      },
+    });
+    expect(queryByText('Key Size')).not.toBeInTheDocument();
+    expect(queryByText('Named Curve')).not.toBeInTheDocument();
+    expect(queryByText('Modulus')).not.toBeInTheDocument();
+
+    const withModulus = render(PublicKeySection, {
+      props: {
+        publicKey: { algorithm: 'RSA', modulus: 'C0FFEE', spki: '', spkiPem: '' },
+      },
+    });
+    const handler = vi.fn();
+    withModulus.component.$on('copy', handler);
+    await fireEvent.click(withModulus.getByTitle('Copy modulus'));
+    expect(handler.mock.calls[0][0].detail).toBe('00:c0:ff:ee');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// RawPemDisplay
+// ---------------------------------------------------------------------------
+describe('RawPemDisplay', () => {
+  it('renders PEM text in a preformatted block', () => {
+    const pem = '-----BEGIN CERTIFICATE-----\nABC\n-----END CERTIFICATE-----';
+    const { container } = render(RawPemDisplay, { props: { pem } });
+
+    expect(container.querySelector('pre')?.textContent).toBe(pem);
+  });
+
+  it('renders actions through the named slot', () => {
+    const { getByTitle } = render(RawPemDisplayHost, { props: { pem: 'test' } });
+
+    expect(getByTitle('Test action')).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SummaryBar
+// ---------------------------------------------------------------------------
+describe('SummaryBar', () => {
+  it('renders normalized metric labels and values', () => {
+    const { getByText } = render(SummaryBar, {
+      props: {
+        metrics: [
+          { label: 'Algorithm', value: 'RSA' },
+          { label: 'Extensions', value: '5 (1 critical)' },
+        ],
+      },
+    });
+
+    expect(getByText('Algorithm')).toBeInTheDocument();
+    expect(getByText('RSA')).toBeInTheDocument();
+    expect(getByText('Extensions')).toBeInTheDocument();
+    expect(getByText('5 (1 critical)')).toBeInTheDocument();
+  });
+
+  it('omits metrics the parent does not provide and supports warning tone', () => {
+    const { container, queryByText } = render(SummaryBar, {
+      props: {
+        metrics: [{ label: 'Algorithm', value: 'EC' }],
+        tone: 'warning',
+      },
+    });
+
+    expect(queryByText('Key Size')).not.toBeInTheDocument();
+    expect(container.querySelector('.summary-bar-warning')).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// KeyDivider
+// ---------------------------------------------------------------------------
+describe('KeyDivider', () => {
+  it('renders the private-key divider label', () => {
+    const { container, getByText } = render(KeyDivider);
+
+    expect(getByText('🗝️ Private Key')).toBeInTheDocument();
+    expect(container.querySelector('.key-divider')).toBeInTheDocument();
   });
 });
 
@@ -391,6 +565,7 @@ describe('OpenSslLikeTextView', () => {
         csr: {
           subject: { raw: 'CN=csr.example.com', commonName: 'csr.example.com' },
           publicKey: { algorithm: 'RSA', keySize: 2048, spki: 'AA:BB', spkiPem: '-----BEGIN PUBLIC KEY-----\nAA==\n-----END PUBLIC KEY-----' },
+          signature: { algorithm: 'SHA256-RSA', value: '01:02:03' },
           signatureAlgorithm: 'SHA256-RSA',
           extensions: [],
           raw: '-----BEGIN CERTIFICATE REQUEST-----\nAA==\n-----END CERTIFICATE REQUEST-----',

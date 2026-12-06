@@ -1,11 +1,17 @@
 <script lang="ts">
-  import { createEventDispatcher, beforeUpdate } from 'svelte';
+  import { createEventDispatcher } from 'svelte';
   import type { CsrData } from '../types';
+  import X509ViewShell from './X509ViewShell.svelte';
   import SectionCard from './SectionCard.svelte';
   import FieldRow from './FieldRow.svelte';
+  import DistinguishedNameSection from './DistinguishedNameSection.svelte';
+  import PublicKeySection from './PublicKeySection.svelte';
+  import RawPemDisplay from './RawPemDisplay.svelte';
+  import SummaryBar from './SummaryBar.svelte';
+  import KeyDivider from './KeyDivider.svelte';
   import ExtensionsList from './ExtensionsList.svelte';
   import OpenSslLikeTextView from './OpenSslLikeTextView.svelte';
-  import { formatDNForDisplay } from './dnDisplay';
+  import SignatureSection from './SignatureSection.svelte';
 
   export let csr: CsrData;
   export let showTextEditorButton = false;
@@ -25,37 +31,40 @@
   function saveBoth(): void { dispatch('saveBoth'); }
   function openAsTextEditor(): void { dispatch('openAsTextEditor'); }
 
-  let detailMode: 'standard' | 'openssl-like' = 'standard';
-  let previousCsr: CsrData = csr;
-
-  // A different CSR in the same panel instance starts back in standard view.
-  beforeUpdate(() => {
-    if (csr !== previousCsr) {
-      previousCsr = csr;
-      detailMode = 'standard';
-    }
-  });
-
-  function toggleOpenSslLikeMode(): void {
-    detailMode = detailMode === 'standard' ? 'openssl-like' : 'standard';
-  }
-
-  function backToStandardMode(): void {
-    detailMode = 'standard';
+  function subjectField(label: string, value: string | undefined): { label: string; value: string } | undefined {
+    return value ? { label, value } : undefined;
   }
 
   $: subject = csr.subject;
   $: pk = csr.publicKey;
+  $: subjectFields = [
+    subjectField('Common Name', subject.commonName),
+    subjectField('Organization', subject.organization),
+    subjectField('Org. Unit', subject.organizationalUnit),
+    subjectField('Country', subject.country),
+    subjectField('State', subject.state),
+    subjectField('Locality', subject.locality),
+    subjectField('Email', subject.email),
+  ].filter((field): field is { label: string; value: string } => field !== undefined);
+  $: summaryMetrics = [
+    { label: 'Signature', value: csr.signature.algorithm },
+    ...(pk.keySize ? [{ label: 'Key Size', value: `${pk.keySize} bits` }] : []),
+    ...(pk.namedCurve ? [{ label: 'Curve', value: pk.namedCurve }] : []),
+    ...(subject.organization ? [{ label: 'Organization', value: subject.organization }] : []),
+    ...(subject.country ? [{ label: 'Country', value: subject.country }] : []),
+    ...(csr.extensions.length > 0 ? [{ label: 'Requested Ext.', value: csr.extensions.length }] : []),
+  ];
 </script>
 
 <div class="csr-view">
-
-  <!-- ── Sticky top: header + summary bar ── -->
-  <div class="sticky-top">
-
-    <!-- ── Hero header ── -->
-    <header class="csr-header">
-      <div class="csr-header-left">
+  <X509ViewShell
+    resetKey={csr}
+    {showTextEditorButton}
+    headerTone="warning"
+    standardViewTitle="Back to standard CSR details"
+    on:openAsTextEditor={openAsTextEditor}
+  >
+    <div slot="header-left" class="csr-header-left">
         <div class="csr-icon">✍️</div>
         <div class="csr-title">
           <h1 class="csr-cn">{subject.commonName ?? subject.raw}</h1>
@@ -64,149 +73,86 @@
             <span class="meta-badge pending">Not Yet Signed</span>
           </div>
         </div>
-      </div>
-      <div class="csr-header-right">
-        <button class="header-action-btn" on:click={toggleOpenSslLikeMode} title={detailMode === 'standard' ? 'Show OpenSSL-like text details' : 'Back to standard CSR details'}>
-          {detailMode === 'standard' ? 'OpenSSL-like View' : 'Standard View'}
-        </button>
-        {#if showTextEditorButton}
-          <button class="header-action-btn" on:click={openAsTextEditor} title="Reopen this file in the text editor">
-            Open with Text Editor
-          </button>
-        {/if}
-        <button class="export-btn sign-btn" on:click={handleSignCsr}>
-          ✍ Sign this CSR…
-        </button>
-      </div>
-    </header>
+    </div>
+
+    <div slot="header-actions">
+      <button class="export-btn sign-btn" on:click={handleSignCsr}>
+        ✍ Sign this CSR…
+      </button>
+    </div>
 
     <!-- ── Summary bar ── -->
-    <div class="summary-bar">
-      <div class="sum-item">
-        <span class="sum-lbl">Algorithm</span>
-        <span class="sum-val">{pk.algorithm}</span>
-      </div>
-      {#if pk.keySize}
-        <div class="sum-item">
-          <span class="sum-lbl">Key Size</span>
-          <span class="sum-val">{pk.keySize} bits</span>
-        </div>
-      {/if}
-      {#if pk.namedCurve}
-        <div class="sum-item">
-          <span class="sum-lbl">Curve</span>
-          <span class="sum-val">{pk.namedCurve}</span>
-        </div>
-      {/if}
-      {#if subject.organization}
-        <div class="sum-item">
-          <span class="sum-lbl">Organization</span>
-          <span class="sum-val">{subject.organization}</span>
-        </div>
-      {/if}
-      {#if subject.country}
-        <div class="sum-item">
-          <span class="sum-lbl">Country</span>
-          <span class="sum-val">{subject.country}</span>
-        </div>
-      {/if}
-      {#if csr.extensions.length > 0}
-        <div class="sum-item">
-          <span class="sum-lbl">Requested Ext.</span>
-          <span class="sum-val">{csr.extensions.length}</span>
+    <div slot="summary">
+      <SummaryBar metrics={summaryMetrics} tone="warning" />
+    </div>
+
+    <!-- ── Unsaved banner (only when a private key is in memory) ── -->
+    <div slot="banner">
+      {#if csr.privateKeyDescription}
+        <div class="unsaved-banner">
+          <span class="unsaved-text">⚠ Not saved yet — the CSR and its private key are held in memory and will be lost when this panel closes.</span>
+          <button class="export-btn sign-btn" on:click={saveBoth}>⤓ Save Both…</button>
         </div>
       {/if}
     </div>
 
-    <!-- ── Unsaved banner (only when a private key is in memory) ── -->
-    {#if csr.privateKeyDescription}
-      <div class="unsaved-banner">
-        <span class="unsaved-text">⚠ Not saved yet — the CSR and its private key are held in memory and will be lost when this panel closes.</span>
-        <button class="export-btn sign-btn" on:click={saveBoth}>⤓ Save Both…</button>
-      </div>
-    {/if}
-
-  </div><!-- /.sticky-top -->
-
-  <!-- ── Sections ── -->
-  <div class="sections">
-    {#if detailMode === 'standard'}
-
     <!-- Subject -->
-    <SectionCard title="Subject" icon="📋">
-      {#if subject.commonName}
-        <FieldRow label="Common Name" value={subject.commonName} copyable on:copy={() => copyText(subject.commonName ?? '')} />
-      {/if}
-      {#if subject.organization}
-        <FieldRow label="Organization" value={subject.organization} copyable on:copy={() => copyText(subject.organization ?? '')} />
-      {/if}
-      {#if subject.organizationalUnit}
-        <FieldRow label="Org. Unit" value={subject.organizationalUnit} copyable on:copy={() => copyText(subject.organizationalUnit ?? '')} />
-      {/if}
-      {#if subject.country}
-        <FieldRow label="Country" value={subject.country} copyable on:copy={() => copyText(subject.country ?? '')} />
-      {/if}
-      {#if subject.state}
-        <FieldRow label="State" value={subject.state} copyable on:copy={() => copyText(subject.state ?? '')} />
-      {/if}
-      {#if subject.locality}
-        <FieldRow label="Locality" value={subject.locality} copyable on:copy={() => copyText(subject.locality ?? '')} />
-      {/if}
-      {#if subject.email}
-        <FieldRow label="Email" value={subject.email} copyable on:copy={() => copyText(subject.email ?? '')} />
-      {/if}
-      <FieldRow label="DN (raw)" value={formatDNForDisplay(subject.raw)} copyable mono on:copy={() => copyText(subject.raw)} />
-    </SectionCard>
+    <div slot="standard">
+      <DistinguishedNameSection
+        title="Subject"
+        icon="📋"
+        fields={subjectFields}
+        rawDn={subject.raw}
+        rawDnLabel="DN (raw)"
+        on:copy={(e) => copyText(e.detail)}
+      />
 
     <!-- Public Key -->
-    <SectionCard title="Public Key" icon="🔑">
-      <FieldRow label="Algorithm" value={pk.algorithm} />
-      {#if pk.keySize}
-        <FieldRow label="Key Size" value="{pk.keySize} bits" />
-      {/if}
-      {#if pk.namedCurve}
-        <FieldRow label="Curve" value={pk.namedCurve} />
-      {/if}
-      <FieldRow label="Signature Algorithm" value={csr.signatureAlgorithm} />
-    </SectionCard>
+      <SectionCard title="Public Key" icon="🔑">
+      <PublicKeySection
+        publicKey={pk}
+        on:copy={(e) => copyText(e.detail)}
+      />
+      </SectionCard>
 
     <!-- Requested Extensions -->
     {#if csr.extensions.length > 0}
-      <SectionCard title="Requested Extensions ({csr.extensions.length})" icon="🧩">
+        <SectionCard title="Requested Extensions ({csr.extensions.length})" icon="🧩">
         <ExtensionsList extensions={csr.extensions} on:copy={e => copyText(e.detail)} />
-      </SectionCard>
+        </SectionCard>
     {/if}
 
+      <SectionCard title="Signature" icon="✍️">
+        <SignatureSection signature={csr.signature} on:copy={(e) => copyText(e.detail)} />
+      </SectionCard>
+
     <!-- Raw CSR PEM (collapsed by default) -->
-    <SectionCard title="Raw CSR (PEM)" icon="📄" collapsed={true}>
-      <div class="raw-pem-wrap">
-        <div class="pem-toolbar">
+      <SectionCard title="Raw CSR (PEM)" icon="📄" collapsed={true}>
+      <RawPemDisplay pem={csr.raw}>
+        <div slot="actions" class="pem-toolbar">
           <button class="copy-btn" on:click={() => copyText(csr.raw)} title="Copy PEM">⧉ Copy PEM</button>
           <button class="copy-btn" on:click={saveCsr} title="Save CSR only">⤓ Save CSR only…</button>
         </div>
-        <pre class="raw-pem">{csr.raw}</pre>
-      </div>
-    </SectionCard>
+      </RawPemDisplay>
+      </SectionCard>
 
     <!-- ── Private Key (separate artifact) ── -->
     {#if csr.privateKeyDescription}
-      <div class="key-divider">
-        <span class="key-divider-label">🗝️ Private Key</span>
-      </div>
-      <SectionCard title="Private Key" icon="🗝️" variant="key">
+        <KeyDivider />
+        <SectionCard title="Private Key" icon="🗝️" variant="key">
         <FieldRow label="Key" value={csr.privateKeyDescription} />
         <p class="key-note">This is a separate artifact — it is never transmitted in the CSR. Use <em>Save Both…</em> above to save it.</p>
-      </SectionCard>
+        </SectionCard>
     {/if}
-    {:else}
+    </div>
+    <div slot="alternate" let:backToStandardMode>
       <OpenSslLikeTextView
         {csr}
         on:copy={(e) => copyText(e.detail)}
         on:back={backToStandardMode}
       />
-    {/if}
-
-  </div><!-- /.sections -->
+    </div>
+  </X509ViewShell>
 
 </div>
 
@@ -217,26 +163,6 @@
     font-family: var(--vscode-font-family);
     font-size: var(--vscode-font-size);
     color: var(--vscode-foreground);
-  }
-
-  /* ── Sticky header wrapper ── */
-  .sticky-top {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    background: var(--vscode-sideBar-background, #181825);
-  }
-
-  /* ── Hero header ── */
-  .csr-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 1.1rem 1.4rem 0.9rem;
-    background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 8%, var(--vscode-sideBar-background, #181825));
-    border-bottom: 1px solid color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 30%, transparent);
-    flex-wrap: wrap;
   }
 
   .csr-header-left {
@@ -282,31 +208,6 @@
     border: 1px solid rgba(255,255,255,0.09);
   }
 
-  .csr-header-right {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.6rem;
-    flex-shrink: 0;
-  }
-
-  .header-action-btn {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.28rem 0.7rem;
-    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 18%, var(--vscode-editor-background, #1e1e1e));
-    color: var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground));
-    border: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.15));
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 0.75rem;
-    font-family: var(--vscode-font-family);
-    white-space: nowrap;
-  }
-
-  .header-action-btn:hover {
-    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 30%, var(--vscode-editor-background, #1e1e1e));
-  }
-
   /* ── Export-style buttons ── */
   .export-btn {
     display: inline-flex;
@@ -340,44 +241,6 @@
     border-color: transparent;
   }
 
-  /* ── Summary bar ── */
-  .summary-bar {
-    display: flex;
-    flex-wrap: wrap;
-    background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 5%, var(--vscode-sideBar-background, #181825));
-    border-bottom: 1px solid color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 20%, transparent);
-  }
-
-  .sum-item {
-    display: flex;
-    flex-direction: column;
-    padding: 0.55rem 1.1rem;
-    border-right: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.07));
-    min-width: 90px;
-  }
-
-  .sum-lbl {
-    font-size: 0.65rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--vscode-descriptionForeground, #888);
-    font-weight: 600;
-  }
-
-  .sum-val {
-    font-size: 0.82rem;
-    color: var(--vscode-editor-foreground);
-    font-weight: 500;
-  }
-
-  /* ── Sections ── */
-  .sections {
-    padding: 0.9rem 1.1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-  }
-
   /* ── PEM toolbar ── */
   .pem-toolbar {
     display: flex;
@@ -385,44 +248,6 @@
     padding: 0.5rem 0.7rem 0.4rem;
   }
 
-  .raw-pem {
-    margin: 0;
-    padding: 0.7rem;
-    font-family: var(--vscode-editor-font-family, 'Courier New', monospace);
-    font-size: 0.7rem;
-    white-space: pre-wrap;
-    word-break: break-all;
-    color: var(--vscode-editor-foreground);
-    background: var(--vscode-input-background, rgba(0,0,0,0.18));
-    border-radius: 4px;
-    border: 1px solid var(--vscode-input-border, rgba(255,255,255,0.09));
-    overflow-x: auto;
-  }
-
-  /* ── Key divider ── */
-  .key-divider {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-top: 0.3rem;
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
-  .key-divider::before,
-  .key-divider::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 35%, transparent);
-  }
-
-  .key-divider-label {
-    color: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 85%, var(--vscode-descriptionForeground, #888));
-    flex-shrink: 0;
-  }
 
   /* ── Unsaved banner ── */
   .unsaved-banner {

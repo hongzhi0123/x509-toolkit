@@ -122,6 +122,8 @@ export interface TlsConnectionInfo {
 export interface CsrData {
   subject: DistinguishedName;
   publicKey: PublicKeyInfo;
+  signature: SignatureInfo;
+  /** Kept as a convenience alias for text views and existing consumers. */
   signatureAlgorithm: string;
   extensions: CertExtension[];
   /** PEM-encoded PKCS#10 Certificate Signing Request */

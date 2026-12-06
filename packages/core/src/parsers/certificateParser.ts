@@ -184,11 +184,11 @@ async function buildPublicKeyInfo(cert: X509Certificate): Promise<PublicKeyInfo>
   }
 }
 
-function sigAlgName(cert: X509Certificate): string {
+function sigAlgName(signatureAlgorithm: unknown): string {
   // @peculiar/x509 exposes this as a WebCrypto-style algorithm object
   // ({ name: 'RSASSA-PKCS1-v1_5', hash: { name: 'SHA-256' } }), while
   // older versions exposed the ASN.1 algorithm OID under algorithm.value.
-  const algorithm = cert.signatureAlgorithm as unknown as {
+  const algorithm = signatureAlgorithm as {
     algorithm?: { value?: string };
     name?: string;
     hash?: { name?: string };
@@ -267,7 +267,7 @@ export async function parseCertificate(input: string | Buffer): Promise<Certific
     },
     publicKey: pubKeyInfo,
     signature: {
-      algorithm: sigAlgName(cert),
+      algorithm: sigAlgName(cert.signatureAlgorithm),
       value: bufToHex(cert.signature),
     },
     extensions:   parseExtensions(cert),
@@ -400,13 +400,15 @@ export async function parseCsr(input: string | Buffer): Promise<CsrData> {
     };
   } catch { /* use defaults */ }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const sigAlgOid: string = (csr.signatureAlgorithm as any)?.algorithm?.value ?? '';
-  const signatureAlgorithm = SIG_ALG_NAMES[sigAlgOid] ?? (sigAlgOid || 'Unknown');
+  const signatureAlgorithm = sigAlgName(csr.signatureAlgorithm);
 
   return {
     subject:            parseDNString(csr.subject),
     publicKey,
+    signature: {
+      algorithm: signatureAlgorithm,
+      value: bufToHex(csr.signature),
+    },
     signatureAlgorithm,
     extensions:         parseCsrExtensions(csr),
     raw:                csr.toString('pem'),
