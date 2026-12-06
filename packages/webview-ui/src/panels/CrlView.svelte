@@ -333,7 +333,7 @@
     align-items: center;
     padding: 0.28rem 0.7rem;
     margin-right: 0.6rem;
-    background: var(--vscode-button-secondaryBackground, rgba(255,255,255,0.07));
+    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 18%, var(--vscode-editor-background, #1e1e1e));
     color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
     border: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.15));
     border-radius: 4px;
@@ -342,7 +342,7 @@
     font-family: var(--vscode-font-family);
     white-space: nowrap;
   }
-  .header-action-btn:hover { background: var(--vscode-button-secondaryHoverBackground, rgba(255,255,255,0.12)); }
+  .header-action-btn:hover { background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 30%, var(--vscode-editor-background, #1e1e1e)); }
   .revoked-count { display: flex; flex-direction: column; align-items: flex-end; }
   .count-number { font-size: 1.8rem; font-weight: 700; color: var(--vscode-foreground); line-height: 1; }
   .count-label { font-size: 0.75rem; color: var(--vscode-descriptionForeground); }

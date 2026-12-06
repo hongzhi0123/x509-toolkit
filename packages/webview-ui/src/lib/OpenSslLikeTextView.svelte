@@ -1,6 +1,8 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import type { CertificateData, CsrData, StandaloneKeyData } from '../types';
+  import { formatDNForDisplay } from './dnDisplay';
+  import { formatHexValue, formatRsaModulus } from './valueFormat';
 
   /** Exactly one of these should be provided. */
   export let cert: CertificateData | undefined = undefined;
@@ -82,6 +84,18 @@
     }
   }
 
+  function formatKeyIdentifierValue(name: string, value: string): string {
+    if (name === 'Subject Key Identifier') {
+      return formatHexValue(value, 'hex') ?? value;
+    }
+    if (name !== 'Authority Key Identifier') return value;
+    return value.split('\n').map((line) => {
+      if (!line.startsWith('Key ID:')) return line;
+      const keyId = line.slice('Key ID:'.length).trim();
+      return `Key ID: ${formatHexValue(keyId, 'hex') ?? keyId}`;
+    }).join('\n');
+  }
+
   /** Render a colon-separated hex integer as decimal, for openssl-style "65537 (0x10001)". */
   function colonHexToDecimal(hexValue: string): string | null {
     const compact = hexValue.replace(/:/g, '').replace(/^0+/, '');
@@ -111,17 +125,24 @@
     lines.push('        Serial Number:');
     lines.push(`            ${data.serialNumber}`);
     lines.push(`        Signature Algorithm: ${data.signature.algorithm}`);
-    lines.push(`        Issuer: ${data.issuer.raw}`);
+    lines.push(`        Issuer: ${formatDNForDisplay(data.issuer.raw)}`);
     lines.push('        Validity');
     lines.push(`            Not Before: ${formatDate(data.validity.notBefore)}`);
     lines.push(`            Not After : ${formatDate(data.validity.notAfter)}`);
-    lines.push(`        Subject: ${data.subject.raw}`);
+    lines.push(`        Subject: ${formatDNForDisplay(data.subject.raw)}`);
     lines.push('        Subject Public Key Info:');
     lines.push(`            Public Key Algorithm: ${data.publicKey.algorithm}`);
     if (data.publicKey.keySize) {
       lines.push(`                Public-Key: (${data.publicKey.keySize} bit)`);
-      lines.push('                pub:');
-      lines.push(...formatIndentedHex(data.publicKey.spki, '                    '));
+      if (data.publicKey.modulus) {
+        lines.push('                Modulus:');
+        lines.push(...formatIndentedHex(formatRsaModulus(data.publicKey.modulus), '                    '));
+      } else {
+        lines.push('                pub:');
+        lines.push(...formatIndentedHex(data.publicKey.spki, '                    '));
+      }
+      const exponent = exponentLine('                Exponent: ', data.publicKey.publicExponent);
+      if (exponent) lines.push(exponent);
     }
     if (data.publicKey.namedCurve) {
       lines.push(`                ASN1 OID: ${data.publicKey.namedCurve}`);
@@ -130,7 +151,7 @@
     if (data.extensions.length > 0) {
       lines.push('        X509v3 extensions:');
       for (const ext of data.extensions) {
-        lines.push(...extensionLines(ext.name, ext.critical, ext.value));
+        lines.push(...extensionLines(ext.name, ext.critical, formatKeyIdentifierValue(ext.name, ext.value)));
       }
     }
 
@@ -156,7 +177,7 @@
     lines.push('Certificate Request:');
     lines.push('    Data:');
     lines.push('        Version: 1 (0x0)');
-    lines.push(`        Subject: ${data.subject.raw}`);
+    lines.push(`        Subject: ${formatDNForDisplay(data.subject.raw)}`);
     lines.push('        Subject Public Key Info:');
     lines.push(`            Public Key Algorithm: ${data.publicKey.algorithm}`);
     if (data.publicKey.keySize) {
@@ -171,7 +192,7 @@
     if (data.extensions.length > 0) {
       lines.push('        Requested Extensions:');
       for (const ext of data.extensions) {
-        lines.push(...extensionLines(ext.name, ext.critical, ext.value));
+        lines.push(...extensionLines(ext.name, ext.critical, formatKeyIdentifierValue(ext.name, ext.value)));
       }
     }
 

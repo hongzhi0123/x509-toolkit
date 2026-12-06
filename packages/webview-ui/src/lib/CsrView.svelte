@@ -5,6 +5,7 @@
   import FieldRow from './FieldRow.svelte';
   import ExtensionsList from './ExtensionsList.svelte';
   import OpenSslLikeTextView from './OpenSslLikeTextView.svelte';
+  import { formatDNForDisplay } from './dnDisplay';
 
   export let csr: CsrData;
   export let showTextEditorButton = false;
@@ -154,7 +155,7 @@
       {#if subject.email}
         <FieldRow label="Email" value={subject.email} copyable on:copy={() => copyText(subject.email ?? '')} />
       {/if}
-      <FieldRow label="DN (raw)" value={subject.raw} copyable mono on:copy={() => copyText(subject.raw)} />
+      <FieldRow label="DN (raw)" value={formatDNForDisplay(subject.raw)} copyable mono on:copy={() => copyText(subject.raw)} />
     </SectionCard>
 
     <!-- Public Key -->
@@ -292,7 +293,7 @@
     display: inline-flex;
     align-items: center;
     padding: 0.28rem 0.7rem;
-    background: var(--vscode-button-secondaryBackground, rgba(255,255,255,0.07));
+    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 18%, var(--vscode-editor-background, #1e1e1e));
     color: var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground));
     border: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.15));
     border-radius: 4px;
@@ -303,7 +304,7 @@
   }
 
   .header-action-btn:hover {
-    background: var(--vscode-button-secondaryHoverBackground, rgba(255,255,255,0.12));
+    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 30%, var(--vscode-editor-background, #1e1e1e));
   }
 
   /* ── Export-style buttons ── */

@@ -40,6 +40,10 @@ export interface PublicKeyInfo {
   spki: string;
   /** SPKI encoded as PEM (BEGIN PUBLIC KEY) */
   spkiPem: string;
+  /** RSA modulus, formatted as colon-separated uppercase hex bytes */
+  modulus?: string;
+  /** RSA public exponent, formatted as colon-separated uppercase hex bytes */
+  publicExponent?: string;
 }
 
 export interface SignatureInfo {
@@ -179,6 +183,18 @@ export type ExtToCrlViewerMsg =
 
 export type KeyAlgorithm = 'RSA-2048' | 'RSA-4096' | 'EC-P256' | 'EC-P384' | 'EC-P521';
 
+export interface QwacConfig {
+  enabled: boolean;
+  ncaName: string;
+  ncaId: string;
+  roles: {
+    accountServicing: boolean;
+    paymentInitiation: boolean;
+    accountInformation: boolean;
+    cardBasedPayment: boolean;
+  };
+}
+
 export interface CertCreateParams {
   // Subject DN
   cn: string;
@@ -209,6 +225,8 @@ export interface CertCreateParams {
   signingMode: 'self-signed' | 'ca-signed' | 'csr';
   // P12 password (unused when signingMode === 'csr')
   password: string;
+  // Optional PSD2/QWAC qualified certificate profile
+  qwac?: QwacConfig;
 }
 
 /**

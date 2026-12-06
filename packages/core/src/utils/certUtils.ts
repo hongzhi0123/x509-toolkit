@@ -35,6 +35,7 @@ export function parseDNString(dn: string): DistinguishedName {
       case 'EMAILADDRESS': result.email = val; break;
       case 'DC':           result.domainComponent = val; break;
       case 'UID':          result.userId = val; break;
+      case 'ORGANIZATIONIDENTIFIER': result.organizationIdentifier = val; break;
       default:
         // If the key is an OID, map to human-readable name if known
         if (DN_ATTR_NAMES[key]) {
@@ -46,4 +47,22 @@ export function parseDNString(dn: string): DistinguishedName {
     }
   }
   return result;
+}
+
+export function formatDNForDisplay(dn: string): string {
+  const names: Record<string, string> = {
+    '2.5.4.5': 'serialNumber',
+    '2.5.4.9': 'street',
+    '2.5.4.15': 'businessCategory',
+    '2.5.4.17': 'postalCode',
+    '2.5.4.97': 'organizationIdentifier',
+    '1.3.6.1.4.1.311.60.2.1.1': 'jurisdictionLocality',
+    '1.3.6.1.4.1.311.60.2.1.2': 'jurisdictionState',
+    '1.3.6.1.4.1.311.60.2.1.3': 'jurisdictionCountry',
+  };
+  const formattedOids = dn.replace(/(^|[,/])(\s*)([0-9]+(?:\.[0-9]+)+)(?=\s*[=:])/g, (match, boundary, whitespace, oid) => {
+    const name = names[oid];
+    return name ? `${boundary}${whitespace}${name}` : match;
+  });
+  return formattedOids.replace(/(^|[,/])(\s*)E(?=\s*[=:])/gi, '$1$2emailAddress');
 }

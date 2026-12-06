@@ -43,6 +43,17 @@ export function formatHexValue(value: string, mode: ValueMode): string | undefin
   return hexToBase64(value);
 }
 
+/** Format an RSA modulus like OpenSSL's positive DER INTEGER representation. */
+export function formatRsaModulus(value: string): string {
+  const hex = normalizeHex(value);
+  const formatted = toColonHex(value);
+  if (!formatted) return value;
+  const opensslValue = hex.startsWith('00') || parseInt(hex.slice(0, 2), 16) < 0x80
+    ? formatted
+    : `00:${formatted}`;
+  return opensslValue.toLowerCase();
+}
+
 export function getAvailableFormats(value: string): ValueMode[] {
   const available: ValueMode[] = [];
   if (formatHexValue(value, 'hex')) available.push('hex');

@@ -30,6 +30,12 @@ import {
 import { derTLV } from '../utils/derUtils'; // used only in the backward-compat shim
 import { id_etsi_psd2, PSD2_ROLE_NAMES, QC_SEMANTICS_NAMES, QC_TYPE_NAMES, QcEuPSD2 } from '../types/qcEuPsd2';
 
+function formatPsd2NcaId(ncaId: string): string {
+  const normalized = ncaId.trim().replace(/^PSD/i, '');
+  const parts = normalized.split('-').filter(Boolean);
+  return parts.length > 2 ? parts.slice(0, 2).join('-') : normalized;
+}
+
 // ── QcStatementsExtension ─────────────────────────────────────────────────────
 
 export class QcStatementsExtension extends Extension {
@@ -173,7 +179,7 @@ export class QcStatementsExtension extends Extension {
       obj['PSD2 Roles'] = this.psd2.rolesOfPSP
         .map(r => PSD2_ROLE_NAMES[r.roleOfPspOid] ?? r.roleOfPspName)
         .join(', ');
-      obj['PSD2 NCA'] = `${this.psd2.nCAName} (${this.psd2.nCAId})`;
+      obj['PSD2 NCA'] = `${this.psd2.nCAName} (${formatPsd2NcaId(this.psd2.nCAId)})`;
     }
     if (this.syntaxV1 !== undefined) {
       const id = this.syntaxV1.semanticsIdentifier;
@@ -221,7 +227,7 @@ export class QcStatementsExtension extends Extension {
       const roleLines = this.psd2.rolesOfPSP
         .map(r => `    \u2022 ${PSD2_ROLE_NAMES[r.roleOfPspOid] ?? r.roleOfPspName}`)
         .join('\n');
-      lines.push(`\u2022 PSD2 QcStatement:\n${roleLines}\n  NCA: ${this.psd2.nCAName} (${this.psd2.nCAId})`);
+      lines.push(`\u2022 PSD2 QcStatement:\n${roleLines}\n  NCA: ${this.psd2.nCAName} (${formatPsd2NcaId(this.psd2.nCAId)})`);
     }
     if (this.syntaxV1 !== undefined) {
       const id = this.syntaxV1.semanticsIdentifier;

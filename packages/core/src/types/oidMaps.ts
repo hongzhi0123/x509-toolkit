@@ -53,8 +53,8 @@ export const EXT_NAMES: Record<string, string> = {
 };
 
 export const EKU_NAMES: Record<string, string> = {
-  [id_kp_serverAuth]:                 'TLS Server Authentication',
-  [id_kp_clientAuth]:                 'TLS Client Authentication',
+  [id_kp_serverAuth]:                 'TLS Web Server Authentication',
+  [id_kp_clientAuth]:                 'TLS Web Client Authentication',
   [id_kp_codeSigning]:                'Code Signing',
   [id_kp_emailProtection]:            'Email Protection',
   [id_kp_timeStamping]:               'Time Stamping',

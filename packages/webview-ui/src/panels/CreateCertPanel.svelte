@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import InputDialog from '../lib/InputDialog.svelte';
-  import type { CertCreateParams, KeyAlgorithm, CreateCertToExtMsg, ExtToCreateCertMsg, InputDialogFieldDef, OpenSslConfig } from '../types';
+  import type { CertCreateParams, KeyAlgorithm, CreateCertToExtMsg, ExtToCreateCertMsg, InputDialogFieldDef, OpenSslConfig, QwacConfig } from '../types';
+  import QwacDialog from '../lib/QwacDialog.svelte';
 
   const vscode = acquireVsCodeApi();
 
@@ -16,7 +17,7 @@
   let dnsNames     = '';
   let ipAddresses  = '';
 
-  let keyAlgorithm: KeyAlgorithm = 'RSA-2048';
+  let keyAlgorithm: KeyAlgorithm = 'RSA-4096';
   let validityDays = 365;
   let isCA         = false;
 
@@ -38,6 +39,24 @@
   let password         = '';
   let passwordConfirm  = '';
   let keyPassword      = '';  // private-key password for CSR mode
+  let qwacDialogOpen   = false;
+  let qwac: QwacConfig = {
+    enabled: false,
+    ncaName: '',
+    ncaId: '',
+    roles: {
+      accountServicing: true,
+      paymentInitiation: true,
+      accountInformation: true,
+      cardBasedPayment: true,
+    },
+  };
+  const qwacRoleLabels: [keyof QwacConfig['roles'], string][] = [
+    ['accountServicing', 'PSP_AS'],
+    ['paymentInitiation', 'PSP_PI'],
+    ['accountInformation', 'PSP_AI'],
+    ['cardBasedPayment', 'PSP_IC'],
+  ];
 
   // ── state ────────────────────────────────────────────────────────────────
   type PanelState = 'idle' | 'generating' | 'done' | 'csrReady';
@@ -69,6 +88,10 @@
   }
 
   $: passwordMismatch = password !== passwordConfirm;
+  $: qwacRoleSummary = qwacRoleLabels
+    .filter(([key]) => qwac.roles[key])
+    .map(([, label]) => label)
+    .join(', ');
 
   // ── validation ───────────────────────────────────────────────────────────
   function validate(): string | null {
@@ -196,11 +219,13 @@
   function clearForm(): void {
     closeFormActions();
     cn = ''; o = ''; ou = ''; c = ''; st = ''; l = ''; email = ''; dnsNames = ''; ipAddresses = '';
-    keyAlgorithm = 'RSA-2048'; validityDays = 365; isCA = false;
+    keyAlgorithm = 'RSA-4096'; validityDays = 365; isCA = false;
     keyUsageDigitalSignature = true; keyUsageKeyEncipherment = true; keyUsageDataEncipherment = false;
     keyUsageKeyCertSign = false; keyUsageCRLSign = false;
     ekuServerAuth = true; ekuClientAuth = true; ekuCodeSigning = false; ekuEmailProtection = false;
     caCertSubject = ''; caKeyDesc = ''; password = ''; passwordConfirm = ''; keyPassword = ''; errorMsg = ''; infoMsg = '';
+    qwacDialogOpen = false;
+    qwac = { ...qwac, enabled: false, ncaName: '', ncaId: '' };
     vscode.postMessage({ type: 'clearForm' });
   }
   function cancel(): void      { vscode.postMessage({ type: 'cancel' }); }
@@ -220,6 +245,25 @@
     const { requestId } = inputDialogRequest;
     inputDialogRequest = null;
     vscode.postMessage({ type: 'inputDialogResponse', requestId, values: null });
+  }
+
+  function applyQwac(event: CustomEvent<QwacConfig>): void {
+    qwac = event.detail;
+    qwacDialogOpen = false;
+  }
+
+  function removeQwac(): void {
+    qwac = {
+      enabled: false,
+      ncaName: '',
+      ncaId: '',
+      roles: {
+        accountServicing: true,
+        paymentInitiation: true,
+        accountInformation: true,
+        cardBasedPayment: true,
+      },
+    };
   }
 
   function copyCsr(): void {
@@ -245,6 +289,7 @@
         ekuServerAuth, ekuClientAuth, ekuCodeSigning, ekuEmailProtection,
         signingMode: 'csr',
         password: '',
+        qwac: qwac.enabled ? qwac : undefined,
       };
       vscode.postMessage({ type: 'generateCsr', params, keyPassword });
       return;
@@ -262,6 +307,7 @@
       ekuServerAuth, ekuClientAuth, ekuCodeSigning, ekuEmailProtection,
       signingMode,
       password,
+      qwac: qwac.enabled ? qwac : undefined,
     };
     vscode.postMessage({ type: 'generate', params });
   }
@@ -294,7 +340,7 @@
 
       <section class="section">
         <div class="section-header-row">
-          <h2 class="section-title" style="margin:0;">Certificate Signing Request (CSR)</h2>
+          <h2 class="section-title" style="margin:0;"><span aria-hidden="true">📄</span> Certificate Signing Request (CSR)</h2>
           <button class="btn-secondary btn-sm" on:click={copyCsr}>Copy</button>
         </div>
         <textarea class="csr-pem" data-testid="create-cert-csr-pem" readonly rows="12" value={csrPemReady} />
@@ -304,7 +350,7 @@
       </section>
 
       <section class="section">
-        <h2 class="section-title">Private Key</h2>
+        <h2 class="section-title"><span aria-hidden="true">🔑</span> Private Key</h2>
         <p class="csr-note">
           <strong>Keep this file safe.</strong> You will need it later when your CA returns the signed certificate, to bundle both together into a P12 file.
         </p>
@@ -330,7 +376,7 @@
         aria-expanded={formActionsOpen}
         on:click={toggleFormActions}
       >
-        Form actions <span aria-hidden="true">▾</span>
+        Actions <span aria-hidden="true">▾</span>
       </button>
       {#if formActionsOpen}
       <div class="form-actions-popup">
@@ -343,11 +389,50 @@
       </div>
       {/if}
     </div>
+    <div class="qwac-control">
+      <button
+        type="button"
+        class:profile-active={qwac.enabled}
+        class="btn-secondary qwac-trigger"
+        data-testid="create-cert-qwac"
+        aria-haspopup="dialog"
+        aria-expanded={qwacDialogOpen}
+        title={qwac.enabled ? `Configured: ${qwac.ncaName}` : 'Configure an optional PSD2 qualified certificate profile'}
+        aria-label={qwac.enabled ? `QWAC / PSD2 Profile, configured for ${qwac.ncaName}` : 'Configure optional QWAC / PSD2 profile'}
+        on:click={() => { qwacDialogOpen = true; }}
+      >
+        🔐 QWAC / PSD2 Profile
+      </button>
+    </div>
   </div>
 
+  {#if qwac.enabled}
+    <section class="qwac-status-card" data-testid="create-cert-qwac-status">
+      <div class="qwac-status-copy">
+        <span class="qwac-status-icon" aria-hidden="true">✓</span>
+        <div>
+          <strong>QWAC / PSD2 profile configured</strong>
+          <span class="qwac-status-details">{qwac.ncaName} · Roles: {qwacRoleSummary}</span>
+        </div>
+      </div>
+      <div class="qwac-status-actions">
+        <button type="button" class="btn-secondary btn-sm" data-testid="create-cert-qwac-edit" on:click={() => { qwacDialogOpen = true; }}>Edit</button>
+        <button type="button" class="btn-secondary btn-sm" data-testid="create-cert-qwac-remove" on:click={removeQwac}>Remove</button>
+      </div>
+    </section>
+  {/if}
+
+  {#if qwacDialogOpen}
+    <QwacDialog
+      config={qwac}
+      on:save={applyQwac}
+      on:cancel={() => { qwacDialogOpen = false; }}
+    />
+  {/if}
+
   <!-- ── Subject ─────────────────────────────────────────────────────────── -->
-  <section class="section">
-    <h2 class="section-title">Subject</h2>
+  <details class="section create-section" open>
+    <summary class="section-title"><span class="section-heading"><span aria-hidden="true">👤</span> Subject</span><span class="section-chevron" aria-hidden="true">›</span></summary>
     <div class="grid2">
       <label class="field required">
         <span>Common Name (CN)</span>
@@ -382,34 +467,17 @@
         <input bind:value={l} type="text" placeholder="San Francisco" autocomplete="off" />
       </label>
     </div>
-  </section>
-
-  <!-- ── SANs ─────────────────────────────────────────────────────────────── -->
-  <section class="section">
-    <h2 class="section-title">Subject Alternative Names</h2>
-    <div class="grid2">
-      <label class="field">
-        <span>DNS Names</span>
-        <textarea bind:value={dnsNames} rows="3"
-          placeholder="One per line or comma-separated&#10;e.g. example.com, www.example.com" />
-      </label>
-      <label class="field">
-        <span>IP Addresses</span>
-        <textarea bind:value={ipAddresses} rows="3"
-          placeholder="One per line or comma-separated&#10;e.g. 10.0.0.1, 192.168.1.100" />
-      </label>
-    </div>
-  </section>
+  </details>
 
   <!-- ── Key & Validity ──────────────────────────────────────────────────── -->
-  <section class="section">
-    <h2 class="section-title">Key</h2>
+  <details class="section create-section" open>
+    <summary class="section-title"><span class="section-heading"><span aria-hidden="true">🔐</span> Key</span><span class="section-chevron" aria-hidden="true">›</span></summary>
     <div class="grid3">
       <label class="field">
         <span>Key Algorithm</span>
         <select data-testid="create-cert-key-algorithm" bind:value={keyAlgorithm}>
-          <option value="RSA-2048">RSA-2048  (recommended)</option>
-          <option value="RSA-4096">RSA-4096  (stronger)</option>
+          <option value="RSA-2048">RSA-2048</option>
+          <option value="RSA-4096">RSA-4096  (recommended)</option>
           <option value="EC-P256">EC P-256  (ECDSA, fast)</option>
           <option value="EC-P384">EC P-384  (ECDSA)</option>
           <option value="EC-P521">EC P-521  (ECDSA, strongest)</option>
@@ -420,11 +488,11 @@
         <span>Certificate Authority (CA)</span>
       </label>
     </div>
-  </section>
+  </details>
 
   <!-- ── Key Usage ───────────────────────────────────────────────────────── -->
-  <section class="section">
-    <h2 class="section-title">Key Usage</h2>
+  <details class="section create-section" open>
+    <summary class="section-title"><span class="section-heading"><span aria-hidden="true">🛠️</span> Key Usage</span><span class="section-chevron" aria-hidden="true">›</span></summary>
     <div class="checkbox-grid">
       <label class="checkbox-field">
         <input type="checkbox" bind:checked={keyUsageDigitalSignature} />
@@ -447,19 +515,19 @@
         CRL Sign
       </label>
     </div>
-  </section>
+  </details>
 
   <!-- ── Extended Key Usage ──────────────────────────────────────────────── -->
-  <section class="section">
-    <h2 class="section-title">Extended Key Usage</h2>
+  <details class="section create-section" open>
+    <summary class="section-title"><span class="section-heading"><span aria-hidden="true">🧩</span> Extended Key Usage</span><span class="section-chevron" aria-hidden="true">›</span></summary>
     <div class="checkbox-grid">
       <label class="checkbox-field">
         <input type="checkbox" bind:checked={ekuServerAuth} />
-        TLS Server Authentication
+        TLS Web Server Authentication
       </label>
       <label class="checkbox-field">
         <input type="checkbox" bind:checked={ekuClientAuth} />
-        TLS Client Authentication
+        TLS Web Client Authentication
       </label>
       <label class="checkbox-field">
         <input type="checkbox" bind:checked={ekuCodeSigning} />
@@ -470,11 +538,28 @@
         Email Protection (S/MIME)
       </label>
     </div>
-  </section>
+  </details>
+
+  <!-- ── SANs ─────────────────────────────────────────────────────────────── -->
+  <details class="section create-section san-section">
+    <summary class="section-title"><span class="section-heading"><span aria-hidden="true">🌐</span> Subject Alternative Names</span><span class="section-chevron" aria-hidden="true">›</span></summary>
+    <div class="grid2">
+      <label class="field">
+        <span>DNS Names</span>
+        <textarea bind:value={dnsNames} rows="3"
+          placeholder="One per line or comma-separated&#10;e.g. example.com, www.example.com" />
+      </label>
+      <label class="field">
+        <span>IP Addresses</span>
+        <textarea bind:value={ipAddresses} rows="3"
+          placeholder="One per line or comma-separated&#10;e.g. 10.0.0.1, 192.168.1.100" />
+      </label>
+    </div>
+  </details>
 
   <!-- ── Signing ──────────────────────────────────────────────────────────── -->
-  <section class="section">
-    <h2 class="section-title">Signing</h2>
+  <details class="section create-section" open>
+    <summary class="section-title"><span class="section-heading"><span aria-hidden="true">✍️</span> Signing</span><span class="section-chevron" aria-hidden="true">›</span></summary>
     <div class="radio-group">
       <label class="radio-field">
         <input data-testid="create-cert-signing-self" type="radio" bind:group={signingMode} value="self-signed" />
@@ -514,22 +599,22 @@
         </div>
       </div>
     {/if}
-  </section>
+  </details>
 
   <!-- ── P12 Password (hidden in CSR mode) ─────────────────────────────── -->
   {#if isCsrMode}
-    <section class="section">
-      <h2 class="section-title">Private Key Password <span class="hint">(optional)</span></h2>
+    <details class="section create-section" open>
+      <summary class="section-title"><span class="section-heading"><span aria-hidden="true">🔒</span> Private Key Password <span class="hint">(optional)</span></span><span class="section-chevron" aria-hidden="true">›</span></summary>
       <div class="grid2">
         <label class="field">
           <span>Password <span class="hint">(leave empty for none)</span></span>
           <input data-testid="create-cert-key-password" bind:value={keyPassword} type="password" autocomplete="new-password" />
         </label>
       </div>
-    </section>
+    </details>
   {:else}
-    <section class="section">
-      <h2 class="section-title">P12 Password</h2>
+    <details class="section create-section" open>
+      <summary class="section-title"><span class="section-heading"><span aria-hidden="true">🔒</span> P12 Password</span><span class="section-chevron" aria-hidden="true">›</span></summary>
       <div class="grid2">
         <label class="field">
           <span>Password <span class="hint">(leave empty for no password)</span></span>
@@ -543,7 +628,7 @@
           {/if}
         </label>
       </div>
-    </section>
+    </details>
   {/if}
 
   <!-- ── Status / Error ───────────────────────────────────────────────────── -->
@@ -606,20 +691,57 @@
   }
 
   .section {
-    margin-bottom: 24px;
-    padding: 16px;
+    margin-bottom: 0.55rem;
+    padding: 0.6rem 0.8rem;
     background: var(--vscode-editor-background);
     border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, #444));
     border-radius: 4px;
   }
 
   .section-title {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
     font-size: 0.9em;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--vscode-descriptionForeground);
     margin: 0 0 14px;
+  }
+
+  .create-section > summary {
+    cursor: pointer;
+    justify-content: space-between;
+    list-style: none;
+    margin-bottom: 0;
+  }
+
+  .create-section > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .section-heading {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .section-chevron {
+    display: inline-block;
+    color: var(--vscode-descriptionForeground, #888);
+    font-size: 1.15rem;
+    line-height: 1;
+    transform: rotate(90deg);
+    transition: transform 0.18s ease;
+  }
+
+  .create-section[open] > summary .section-chevron {
+    transform: rotate(270deg);
+  }
+
+  .create-section[open] > summary {
+    margin-bottom: 14px;
   }
 
   /* ── Form grids */
@@ -720,7 +842,37 @@
     margin: 0 0 16px;
   }
   .form-actions-menu { position: relative; }
-  .form-actions-trigger { display: inline-flex; align-items: center; gap: 6px; }
+  .form-actions-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 18%, var(--vscode-editor-background, #1e1e1e));
+  }
+  .form-actions-trigger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 30%, var(--vscode-editor-background, #1e1e1e));
+  }
+  .qwac-trigger { display: inline-flex; align-items: center; gap: 6px; }
+  .qwac-trigger.profile-active { outline: 1px solid var(--vscode-focusBorder, #007fd4); }
+  .qwac-control { display: flex; min-width: 0; }
+  .qwac-trigger { background: color-mix(in srgb, var(--vscode-focusBorder, #007fd4) 14%, var(--vscode-button-secondaryBackground, #3a3d41)); }
+  .qwac-trigger:hover:not(:disabled) { background: color-mix(in srgb, var(--vscode-focusBorder, #007fd4) 24%, var(--vscode-button-secondaryHoverBackground, #45494e)); }
+  .qwac-status-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 16px;
+    padding: 9px 12px;
+    border: 1px solid color-mix(in srgb, var(--vscode-testing-iconPassed, #89d185) 45%, var(--vscode-panel-border, #444));
+    border-left: 3px solid var(--vscode-testing-iconPassed, #89d185);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--vscode-testing-iconPassed, #89d185) 8%, var(--vscode-editor-background));
+  }
+  .qwac-status-copy { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
+  .qwac-status-icon { color: var(--vscode-testing-iconPassed, #89d185); font-size: 1rem; }
+  .qwac-status-details { display: block; margin-top: 2px; color: var(--vscode-descriptionForeground); font-size: 0.82em; }
+  .qwac-status-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .btn-sm { padding: 3px 8px; font-size: 0.85em; }
   .form-actions-popup {
     position: absolute;
     z-index: 1;
@@ -769,6 +921,15 @@
     color: var(--vscode-button-secondaryForeground, #ccc);
   }
   .btn-secondary:hover:not(:disabled) { background: var(--vscode-button-secondaryHoverBackground, #45494e); }
+
+  .btn-secondary.form-actions-trigger,
+  .btn-secondary.qwac-trigger {
+    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 18%, var(--vscode-editor-background, #1e1e1e));
+  }
+  .btn-secondary.form-actions-trigger:hover:not(:disabled),
+  .btn-secondary.qwac-trigger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 30%, var(--vscode-editor-background, #1e1e1e));
+  }
 
   .hint { color: var(--vscode-descriptionForeground); font-weight: normal; }
 

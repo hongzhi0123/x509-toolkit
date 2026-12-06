@@ -364,7 +364,7 @@
     display: inline-flex;
     align-items: center;
     padding: 0.28rem 0.7rem;
-    background: var(--vscode-button-secondaryBackground, rgba(255,255,255,0.07));
+    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 18%, var(--vscode-editor-background, #1e1e1e));
     color: var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground));
     border: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.15));
     border-radius: 4px;
@@ -376,7 +376,7 @@
   }
 
   .header-action-btn:hover {
-    background: var(--vscode-button-secondaryHoverBackground, rgba(255,255,255,0.12));
+    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 30%, var(--vscode-editor-background, #1e1e1e));
     border-color: var(--vscode-focusBorder, rgba(255,255,255,0.3));
   }
 
@@ -505,18 +505,24 @@
   }
 
   .action-btn {
-    background: var(--vscode-button-background, #0078d4);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    background: var(--vscode-button-background, #0e639c);
     color: var(--vscode-button-foreground, #fff);
-    border: none;
+    border: 1px solid transparent;
     border-radius: 4px;
-    padding: 0.3rem 0.8rem;
+    padding: 0.28rem 0.7rem;
     cursor: pointer;
-    font-size: 0.8rem;
+    font-size: 0.75rem;
+    font-family: var(--vscode-font-family);
     white-space: nowrap;
+    transition: background 0.12s, border-color 0.12s;
   }
 
   .action-btn:hover {
-    background: var(--vscode-button-hoverBackground, #106ebe);
+    background: var(--vscode-button-hoverBackground, #1177bb);
+    border-color: transparent;
   }
 
 </style>

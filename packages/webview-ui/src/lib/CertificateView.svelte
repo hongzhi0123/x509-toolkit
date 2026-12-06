@@ -8,7 +8,8 @@
   import ExtensionsList from './ExtensionsList.svelte';
   import HexValue from './HexValue.svelte';
   import Fingerprints from './Fingerprints.svelte';
-  import { formatHexValue, getAvailableFormats, modeBadgeText, nextValueMode } from './valueFormat';
+  import { formatHexValue, formatRsaModulus, getAvailableFormats, modeBadgeText, nextValueMode } from './valueFormat';
+  import { formatDNForDisplay } from './dnDisplay';
   import type { ValueMode } from './valueFormat';
 
   export let cert: CertificateData;
@@ -127,6 +128,7 @@
 
   $: hexDumpText = hexDump;
 
+  let modulusOpen = false;
   let spkiPemOpen = false;
   let privKeyPemOpen = false;
   let actionsOpen = false;
@@ -146,6 +148,7 @@
   }
 
   $: effectivePrivateKey = cert.privateKey ?? importedPrivateKey;
+  $: modulusDisplay = cert.publicKey.modulus ? formatRsaModulus(cert.publicKey.modulus) : '';
   $: serialAvailableModes = getAvailableFormats(cert.serialNumber);
   $: serialMode = serialAvailableModes.includes(serialMode) ? serialMode : (serialAvailableModes[0] ?? 'hex');
   $: serialDisplayValue = formatHexValue(cert.serialNumber, serialMode) ?? cert.serialNumber;
@@ -330,7 +333,7 @@
       {#each subjectRows as [label, value]}
         <FieldRow {label} {value} copyable on:copy={() => copy(value)} />
       {/each}
-      <FieldRow label="Full DN" value={cert.subject.raw} copyable mono on:copy={() => copy(cert.subject.raw)} />
+      <FieldRow label="Full DN" value={formatDNForDisplay(cert.subject.raw)} copyable mono on:copy={() => copy(cert.subject.raw)} />
     </SectionCard>
 
     <!-- Issuer -->
@@ -338,7 +341,7 @@
       {#each issuerRows as [label, value]}
         <FieldRow {label} {value} copyable on:copy={() => copy(value)} />
       {/each}
-      <FieldRow label="Full DN" value={cert.issuer.raw} copyable mono on:copy={() => copy(cert.issuer.raw)} />
+      <FieldRow label="Full DN" value={formatDNForDisplay(cert.issuer.raw)} copyable mono on:copy={() => copy(cert.issuer.raw)} />
     </SectionCard>
 
     <!-- Validity -->
@@ -371,6 +374,20 @@
       {/if}
       {#if cert.publicKey.namedCurve}
         <FieldRow label="Named Curve" value={cert.publicKey.namedCurve} />
+      {/if}
+      {#if cert.publicKey.modulus}
+        <div class="key-pem-block">
+          <button class="key-pem-toolbar" on:click={() => modulusOpen = !modulusOpen} aria-expanded={modulusOpen}>
+            <span class="key-pem-left">
+              <span class="pem-chevron" style="transform: rotate({modulusOpen ? '270deg' : '90deg'})">›</span>
+              <span class="fh-label">Modulus</span>
+            </span>
+            <button class="copy-btn" on:click|stopPropagation={() => copy(modulusDisplay)} title="Copy modulus">⧉ Copy Hex</button>
+          </button>
+          {#if modulusOpen}
+            <pre class="raw-pem">{modulusDisplay}</pre>
+          {/if}
+        </div>
       {/if}
       <div class="key-pem-block">
         <button class="key-pem-toolbar" on:click={() => spkiPemOpen = !spkiPemOpen} aria-expanded={spkiPemOpen}>
@@ -527,7 +544,7 @@
     align-items: center;
     gap: 0.3rem;
     padding: 0.28rem 0.7rem;
-    background: var(--vscode-button-secondaryBackground, rgba(255,255,255,0.07));
+    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 18%, var(--vscode-editor-background, #1e1e1e));
     color: var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground));
     border: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.15));
     border-radius: 4px;
@@ -539,7 +556,7 @@
   }
 
   .header-action-btn:hover {
-    background: var(--vscode-button-secondaryHoverBackground, rgba(255,255,255,0.12));
+    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 30%, var(--vscode-editor-background, #1e1e1e));
     border-color: var(--vscode-focusBorder, rgba(255,255,255,0.3));
   }
 
@@ -553,7 +570,7 @@
     align-items: center;
     gap: 0.3rem;
     padding: 0.28rem 0.7rem;
-    background: var(--vscode-button-secondaryBackground, rgba(255,255,255,0.07));
+    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 18%, var(--vscode-editor-background, #1e1e1e));
     color: var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground));
     border: 1px solid var(--vscode-panel-border, rgba(255,255,255,0.15));
     border-radius: 4px;
@@ -564,7 +581,7 @@
     transition: background 0.12s, border-color 0.12s;
   }
   .actions-trigger:hover {
-    background: var(--vscode-button-secondaryHoverBackground, rgba(255,255,255,0.12));
+    background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 30%, var(--vscode-editor-background, #1e1e1e));
     border-color: var(--vscode-focusBorder, rgba(255,255,255,0.3));
   }
 

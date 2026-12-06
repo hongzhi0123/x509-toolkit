@@ -1,4 +1,4 @@
-import { bufToHex, parseDNString } from '../utils/certUtils';
+import { bufToHex, formatDNForDisplay, parseDNString } from '../utils/certUtils';
 
 describe('bufToHex', () => {
   it('returns empty string for empty Uint8Array', () => {
@@ -83,6 +83,20 @@ describe('parseDNString', () => {
 
   it('parses UID (user id)', () => {
     expect(parseDNString('UID=johndoe').userId).toBe('johndoe');
+  });
+
+  it('parses organizationIdentifier', () => {
+    expect(parseDNString('organizationIdentifier=PSDDE-BAFIN-TEST-001').organizationIdentifier)
+      .toBe('PSDDE-BAFIN-TEST-001');
+  });
+
+  it('formats organizationIdentifier for display', () => {
+    expect(formatDNForDisplay('CN=test, 2.5.4.97=PSDDE-BAFIN-TEST-001, 2.5.4.17=12345, 1.3.6.1.4.1.311.60.2.1.3=DE'))
+      .toBe('CN=test, organizationIdentifier=PSDDE-BAFIN-TEST-001, postalCode=12345, jurisdictionCountry=DE');
+  });
+
+  it('formats E as emailAddress for display', () => {
+    expect(formatDNForDisplay('CN=test, E=user@example.com')).toBe('CN=test, emailAddress=user@example.com');
   });
 
   it('parses a fully-specified DN with multiple attributes', () => {
